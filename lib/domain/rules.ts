@@ -1,0 +1,56 @@
+import { createHash } from "node:crypto";
+
+export type Diet = "veg" | "jain" | "eggetarian" | "nonveg";
+export type Dish = { id: string; veg_type: "veg" | "egg" | "nonveg"; jain_friendly: boolean; allergens: string[]; price: number };
+export type Line = { dish: Dish; qty: number };
+export type Confirmation = { userId: string; cartHash: string; total: number; expiresAt: number; usedAt: number | null };
+
+export function blockedReason(d: Dish, p: { diet: Diet; allergens: string[] }) {
+  if (d.allergens.some((a) => p.allergens.includes(a))) return "ALLERGEN";
+  if (p.diet === "veg" && d.veg_type !== "veg") return "DIET";
+  if (p.diet === "jain" && !(d.veg_type === "veg" && d.jain_friendly)) return "DIET";
+  if (p.diet === "eggetarian" && d.veg_type === "nonveg") return "DIET";
+  return null;
+}
+
+// openHours looks like "10:00-23:00" or "18:00-02:00", in IST
+export function isOpen(r: { is_open: boolean; open_hours: string }, now = new Date()) {
+  if (!r.is_open) return false;
+  const t = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
+  const [start, end] = r.open_hours.split("-").map((s) => {
+    const [h, m] = s.split(":").map(Number);
+    return h * 60 + m;
+  });
+  return start < end ? t >= start && t < end : t >= start || t < end;
+}
+
+export function etaMinutes(prep: number, a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  const km = 12742 * Math.asin(Math.sqrt(h));
+  return Math.ceil(prep + (km / 25) * 60);
+}
+
+export const total = (lines: Line[]) => lines.reduce((s, l) => s + l.dish.price * l.qty, 0);
+
+export function cartHash(lines: Line[], address: string) {
+  const items = lines.map((l) => [l.dish.id, l.qty, l.dish.price]).sort();
+  return createHash("sha256").update(JSON.stringify([items, address])).digest("hex");
+}
+
+export function checkConfirmation(
+  c: Confirmation | undefined,
+  now: { userId: string; lines: Line[]; address: string; time: number; confirmedTotal?: number },
+) {
+  if (!c || c.userId !== now.userId || c.usedAt !== null || !now.lines.length) return "CONFIRMATION_INVALID";
+  if (now.time >= c.expiresAt) return "CONFIRMATION_EXPIRED";
+  if (c.cartHash !== cartHash(now.lines, now.address) || c.total !== total(now.lines)) return "CONFIRMATION_INVALID";
+  if (c.total > 2000 && now.confirmedTotal !== c.total) return "NEEDS_EXTRA_CONFIRM";
+  return null;
+}
+
+// Genie only: a preview from an earlier turn plus a plain yes
+export function userSaidYes(message: string, previewShownEarlier: boolean) {
+  return previewShownEarlier && /^\s*(yes|yeah|yep|haan|confirm|place (the )?order)( please)?[\s.!]*$/i.test(message);
+}
