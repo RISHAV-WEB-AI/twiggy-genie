@@ -16,13 +16,16 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
 | G1-G3 | Streaming trace, preference memory, live tracking |
 
-## Written so far (items 1 & 2 verified live on Vercel)
+## Written so far (items 1, 2, and 3/M1 verified live on Vercel)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
 | lib/domain/service.ts | search, menu, cart, preview, place, track, cancel |
 | app/mcp/route.ts | 8 MCP tools, stateless HTTP, bearer auth |
 | app/api/eval/token/route.ts | test token endpoint |
+| lib/password.ts, lib/auth.ts | scrypt hashing, sessions, cookies, city centre, DTOs |
+| app/api/auth/*, app/api/profile/* | signup, login, logout, profile GET/PUT, MCP token rotation |
+| app/signup, app/login, app/profile | web auth and profile pages |
 | db/schema.sql, scripts/seed.mjs | tables and seeding (descriptions not stored) |
 
 ## Still to build, in order
@@ -35,7 +38,12 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
    plus guardrails: allergen (`ALLERGEN`, local), invalid/reused id (`CONFIRMATION_INVALID`/`EMPTY_CART`, local),
    jain non-jain dish (`DIET`, live), `D0001 x 6 = 2058` (`needs_extra_confirm: true`, `NEEDS_EXTRA_CONFIRM` without/wrong total, `PLACED` with `confirmed_total: 2058`, live),
    closed restaurant `R026`/`D0629` (`CLOSED`, live).
-3. M1: signup, login, profile page. Hash passwords with scrypt. A login issues a token.
+3. [DONE] M1 verified live at `https://twiggy-genie-eta-coral.vercel.app`:
+   `/signup`, `/login`, `/profile`, logout, `sessions` table applied to Neon (separate from `users.token_hash`),
+   `scrypt` + `timingSafeEqual` (`lib/password.ts`), `HttpOnly; Secure; SameSite=Lax` cookie (`lib/auth.ts`),
+   trim+lowercase emails on signup/login, MCP token generator (`POST /api/profile/token`),
+   unit test (`tests/auth.test.ts`), real-DB isolation test (`tests/isolation.test.ts`, pass 1 / skipped 0),
+   `/api/eval/token` and `/mcp` unchanged and verified working live.
 4. M2: REST routes under app/api that call service.ts.
 5. M4: /api/chat (Vercel AI SDK, MCP client, Gemini with Groq fallback) and UI with
    streaming, tool trace, cart panel. Use userSaidYes to gate place_order; it is not wired yet.
