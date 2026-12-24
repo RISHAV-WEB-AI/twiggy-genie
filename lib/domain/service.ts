@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { pool } from "../db";
-import { blockedReason, isOpen, etaMinutes, total, cartHash, checkConfirmation, orderStatus } from "./rules";
+import { pool } from "../db.ts";
+import { blockedReason, isOpen, etaMinutes, total, cartHash, checkConfirmation, orderStatus } from "./rules.ts";
 
 const fail = (code: string): never => { throw new Error(code); };
 
