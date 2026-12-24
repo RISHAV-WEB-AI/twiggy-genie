@@ -1,6 +1,8 @@
 # Handoff: read this first
 
 Project: Twiggy Genie (India AI Open Round 2). Due Sun 27 Dec 2026, 11:59 PM IST.
+Live URL: https://twiggy-genie-eta-coral.vercel.app (MCP: https://twiggy-genie-eta-coral.vercel.app/mcp)
+Note: https://twiggy-genie.vercel.app belongs to a different app; do not use it.
 Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 
 ## What has to be built
@@ -14,7 +16,7 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
 | G1-G3 | Streaming trace, preference memory, live tracking |
 
-## Written so far (items 1 & local item 2 verified; Vercel deploy pending)
+## Written so far (items 1 & 2 verified live on Vercel)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
@@ -27,10 +29,12 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 1. [DONE] Deps installed; app/layout.tsx, app/page.tsx, tsconfig.json, .env.local added.
    `npm test` (4/4 pass), `npm run seed` (120 restaurants, 3000 dishes, no `description` col), and `npm run build` (pass) verified.
    Neon: org `org-crimson-glade-53560757`, project `steep-haze-06634003`, branch `br-billowing-smoke-bi2cl966` (`production`, PG 18, `aws-ap-southeast-1`).
-2. [PARTIAL] Local `POST /api/eval/token` (200) and unauthenticated `/mcp` (401) verified.
-   All 8 MCP tools + failure cases (allergen `ALLERGEN`, invalid confirmation id `CONFIRMATION_INVALID`,
-   reused id `EMPTY_CART` on empty cart / `CONFIRMATION_INVALID` with same cart) verified via
-   `@modelcontextprotocol/inspector --cli`. **Deploy to Vercel pending.**
+2. [DONE] Verified live at `https://twiggy-genie-eta-coral.vercel.app` with `@modelcontextprotocol/inspector --cli`:
+   `GET /` (200), unauth `/mcp` (401), `POST /api/eval/token` (200), all 8 MCP tools,
+   full order (`preview_order` -> `place_order` -> `track_order` -> `cancel_order` -> `track_order`),
+   plus guardrails: allergen (`ALLERGEN`, local), invalid/reused id (`CONFIRMATION_INVALID`/`EMPTY_CART`, local),
+   jain non-jain dish (`DIET`, live), `D0001 x 6 = 2058` (`needs_extra_confirm: true`, `NEEDS_EXTRA_CONFIRM` without/wrong total, `PLACED` with `confirmed_total: 2058`, live),
+   closed restaurant `R026`/`D0629` (`CLOSED`, live).
 3. M1: signup, login, profile page. Hash passwords with scrypt. A login issues a token.
 4. M2: REST routes under app/api that call service.ts.
 5. M4: /api/chat (Vercel AI SDK, MCP client, Gemini with Groq fallback) and UI with
