@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 import { pool } from "../db";
-import { blockedReason, isOpen, etaMinutes, total, cartHash, checkConfirmation } from "./rules";
+import { blockedReason, isOpen, etaMinutes, total, cartHash, checkConfirmation, orderStatus } from "./rules";
 
 const fail = (code: string): never => { throw new Error(code); };
 
@@ -101,15 +101,15 @@ export const place = (u: any, id: string, confirmedTotal?: number) => tx(u.id, a
   return { order_id: o.rows[0].id as string, status: "PLACED" };
 });
 
-export async function track(u: any, id: string) {
-  const o = (await pool.query("select * from orders where id::text=$1 and user_id=$2", [id, u.id])).rows[0] ?? fail("NOT_FOUND");
-  const min = (Date.now() - o.placed_at.getTime()) / 60000;
-  const status = o.cancelled_at ? "CANCELLED" : min < 1 ? "PLACED" : min < 3 ? "ACCEPTED" : min < 8 ? "PREPARING" : min < 15 ? "OUT_FOR_DELIVERY" : "DELIVERED";
-  return { order_id: o.id as string, status, total: o.total as number };
+async function orderView(c: PoolClient | typeof pool, u: any, id: string) {
+  const o = (await c.query("select * from orders where id::text=$1 and user_id=$2", [id, u.id])).rows[0] ?? fail("NOT_FOUND");
+  return { order_id: o.id as string, status: orderStatus(o), total: o.total as number };
 }
 
+export const track = (u: any, id: string) => orderView(pool, u, id);
+
 export const cancel = (u: any, id: string) => tx(u.id, async (c) => {
-  const { status } = await track(u, id);
+  const { status } = await orderView(c, u, id);
   if (status !== "PLACED" && status !== "ACCEPTED") fail("TOO_LATE_TO_CANCEL");
   await c.query("update orders set cancelled_at=now() where id::text=$1 and user_id=$2", [id, u.id]);
   return { order_id: id, status: "CANCELLED" };

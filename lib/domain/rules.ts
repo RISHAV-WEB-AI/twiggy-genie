@@ -54,3 +54,9 @@ export function checkConfirmation(
 export function userSaidYes(message: string, previewShownEarlier: boolean) {
   return previewShownEarlier && /^\s*(yes|yeah|yep|haan|confirm|place (the )?order)( please)?[\s.!]*$/i.test(message);
 }
+
+export function orderStatus(o: { placed_at: Date; cancelled_at: Date | null }, now = Date.now()) {
+  if (o.cancelled_at) return "CANCELLED";
+  const min = (now - o.placed_at.getTime()) / 60000;
+  return min < 1 ? "PLACED" : min < 3 ? "ACCEPTED" : min < 8 ? "PREPARING" : min < 15 ? "OUT_FOR_DELIVERY" : "DELIVERED";
+}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedReason, isOpen, cartHash, checkConfirmation, userSaidYes, type Dish } from "../lib/domain/rules.ts";
+import { blockedReason, isOpen, cartHash, checkConfirmation, userSaidYes, orderStatus, type Dish } from "../lib/domain/rules.ts";
 
 const dish: Dish = { id: "D1", veg_type: "veg", jain_friendly: false, allergens: ["dairy"], price: 1500 };
 
@@ -29,4 +29,15 @@ test("yes gate", () => {
   assert.equal(userSaidYes("yes", true), true);
   assert.equal(userSaidYes("yes but make it two", true), false);
   assert.equal(userSaidYes("yes", false), false);
+});
+
+test("order status", () => {
+  const placedAt = new Date("2026-12-25T10:00:00Z");
+  const at = (min: number) => placedAt.getTime() + min * 60_000;
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: null }, at(0.5)), "PLACED");
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: null }, at(2)), "ACCEPTED");
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: null }, at(5)), "PREPARING");
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: null }, at(10)), "OUT_FOR_DELIVERY");
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: null }, at(20)), "DELIVERED");
+  assert.equal(orderStatus({ placed_at: placedAt, cancelled_at: new Date(at(1)) }, at(20)), "CANCELLED");
 });
