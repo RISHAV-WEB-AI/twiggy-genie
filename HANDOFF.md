@@ -60,7 +60,9 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
    Confirm order button, Gemini `gemini-3.5-flash-lite` primary + Groq `openai/gpt-oss-120b` fallback (only before any text/tool call),
    server-side `chat_messages`/`chat_state` (applied to Neon), `extractMaxTotal` (ignores time/qty), current-turn preview lock,
    double-yes >2000 with server-set `confirmed_total`, recent history cap (12) + daily quota (40/user/day).
-   Verified: 14/14 unit tests, Gemini nullable schema check, intents 1/4/5/6/11, live multi-turn swap -> yes -> PLACED -> cancel, and `/mcp` (8 tools).
+   Verified: 16/16 unit tests, Gemini nullable schema check, intents 1/4/5/6/11, live multi-turn swap -> yes -> PLACED -> cancel, `/mcp` (8 tools),
+   safe Markdown renderer (no raw HTML) + plain text, over-cap restore/alternatives options, yes blocked over price/ETA cap (`OVER_CHAT_LIMIT`/`OVER_CHAT_ETA`),
+   `chat_state.max_eta` applied to Neon and clamped into `search_restaurants`, and current cart `dish_id`s injected every turn (fixed hallucinated `dish_132_0` `NOT_FOUND` on 'keep 1').
 6. M6: scripts/eval.ts.
 7. Domain tests against a real DB, README.md, ARCHITECTURE.md.
 
