@@ -16,7 +16,7 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
 | G1-G3 | Streaming trace, preference memory, live tracking |
 
-## Written so far (items 1, 2, and 3/M1 verified live on Vercel)
+## Written so far (items 1, 2, 3/M1, and 4/M2 verified live on Vercel)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
@@ -26,6 +26,8 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | lib/password.ts, lib/auth.ts | scrypt hashing, sessions, cookies, city centre, DTOs |
 | app/api/auth/*, app/api/profile/* | signup, login, logout, profile GET/PUT, MCP token rotation |
 | app/signup, app/login, app/profile | web auth and profile pages |
+| lib/api.ts, lib/validation.ts | cookie/bearer auth, CSRF Origin check, error status map, strict Zod parsers |
+| app/api/restaurants, app/api/cart, app/api/orders | 9 commerce REST endpoints calling `lib/domain/service.ts` |
 | db/schema.sql, scripts/seed.mjs | tables and seeding (descriptions not stored) |
 
 ## Still to build, in order
@@ -44,7 +46,12 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
    trim+lowercase emails on signup/login, MCP token generator (`POST /api/profile/token`),
    unit test (`tests/auth.test.ts`), real-DB isolation test (`tests/isolation.test.ts`, pass 1 / skipped 0),
    `/api/eval/token` and `/mcp` unchanged and verified working live.
-4. M2: REST routes under app/api that call service.ts.
+4. [DONE] M2 verified live at `https://twiggy-genie-eta-coral.vercel.app`:
+   9 REST routes calling `lib/domain/service.ts` (`min_price` + `listOrders` added),
+   strict Zod query/body validation (`400` on `max_price=abc` / bad JSON),
+   cookie or bearer auth with `Origin` CSRF check (`403 CSRF_FORBIDDEN`),
+   HTTP error mapping (`400/401/403/404/409`), 24/7 fixture test (`tests/m2.test.ts`, pass 4 / skipped 0),
+   `/api/eval/token` and `/mcp` unchanged and verified working live.
 5. M4: /api/chat (Vercel AI SDK, MCP client, Gemini with Groq fallback) and UI with
    streaming, tool trace, cart panel. Use userSaidYes to gate place_order; it is not wired yet.
 6. M6: scripts/eval.ts.
