@@ -8,6 +8,7 @@ export default function HomePage() {
       <nav style={{ display: "flex", gap: 16, marginTop: 16 }}>
         <Link href="/signup">Sign up</Link>
         <Link href="/login">Log in</Link>
+        <Link href="/chat">Genie Chat</Link>
         <Link href="/profile">Profile</Link>
       </nav>
     </main>

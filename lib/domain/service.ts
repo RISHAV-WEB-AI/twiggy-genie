@@ -40,10 +40,11 @@ export async function search(u: any, f: any) {
   return rs.flatMap((r) => {
     if (f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) return [];
     if (r.rating < (f.min_rating ?? 0)) return [];
+    const rMatch = !q || r.name.toLowerCase().includes(q);
     const dishes = ds.filter((d) => d.restaurant_id === r.id && !blockedReason(d, u)
       && (!f.veg_only || d.veg_type === "veg") && d.price >= (f.min_price ?? 0) && d.price <= (f.max_price ?? Infinity)
       && d.spice_level >= (f.min_spice ?? 1) && d.spice_level <= (f.max_spice ?? 5)
-      && (!q || d.name.toLowerCase().includes(q))
+      && (rMatch || d.name.toLowerCase().includes(q))
       && etaMinutes(d.prep_minutes, r, u) <= (f.max_eta ?? Infinity));
     if (!dishes.length) return [];
     return [{ id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, open: isOpen(r),

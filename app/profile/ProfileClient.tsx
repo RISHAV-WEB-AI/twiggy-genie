@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { ProfileDTO } from "../../lib/auth";
@@ -74,7 +75,7 @@ export default function ProfileClient({ initial }: { initial: ProfileDTO }) {
     <main style={{ maxWidth: 520, margin: "40px auto", padding: "0 16px", fontFamily: "system-ui, sans-serif" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h1>Profile</h1>
-        <button type="button" onClick={logout}>Log out</button>
+        <div style={{ display: "flex", gap: 12, alignItems: "center" }}><Link href="/chat">Genie Chat</Link><button type="button" onClick={logout}>Log out</button></div>
       </div>
       <p style={{ marginTop: 0 }}>Signed in as <strong>{initial.email}</strong></p>
 

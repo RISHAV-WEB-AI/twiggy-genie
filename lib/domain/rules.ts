@@ -52,7 +52,23 @@ export function checkConfirmation(
 
 // Genie only: a preview from an earlier turn plus a plain yes
 export function userSaidYes(message: string, previewShownEarlier: boolean) {
-  return previewShownEarlier && /^\s*(yes|yeah|yep|haan|confirm|place (the )?order)( please)?[\s.!]*$/i.test(message);
+  return previewShownEarlier && /^\s*(?:yes(?:,?\s*(?:place\s+it|place\s+(?:the\s+)?order|confirm|please))?|yeah|yep|haan(?:\s*(?:confirm|place\s+it|place\s+(?:the\s+)?order|please))?|confirm(?:\s+(?:the\s+)?order)?|place\s+(?:the\s+)?order|place\s+it)(?:\s+please)?[\s.!]*$/i.test(message);
+}
+
+export function extractMaxTotal(message: string): number | null {
+  const patterns = [
+    /(?:under|below|max(?:imum)?|within|up\s*to|upto|less\s+than|no\s+more\s+than|at\s+most|budget(?:\s+(?:is|of))?|<=)\s*(?:₹|rs\.?|inr)?\s*(\d{2,6})(?!\s*(?:min(?:ute)?s?|hrs?|hours?|secs?|seconds?|items?|dish(?:es)?|plates?|bowls?|qty|quantity|people|persons?|pax|kms?|kilometers?|m\b|x\b|orders?|times?|%))/gi,
+    /(\d{2,6})\s*(?:rupees?|rs\.?|inr)\s*(?:max|or\s+less|limit)\b/gi,
+  ];
+  let found: number | null = null;
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(message)) !== null) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n >= 10) found = n;
+    }
+  }
+  return found;
 }
 
 export function orderStatus(o: { placed_at: Date; cancelled_at: Date | null }, now = Date.now()) {
