@@ -41,7 +41,7 @@ export async function search(u: any, f: any) {
     if (f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) return [];
     if (r.rating < (f.min_rating ?? 0)) return [];
     const dishes = ds.filter((d) => d.restaurant_id === r.id && !blockedReason(d, u)
-      && (!f.veg_only || d.veg_type === "veg") && d.price <= (f.max_price ?? Infinity)
+      && (!f.veg_only || d.veg_type === "veg") && d.price >= (f.min_price ?? 0) && d.price <= (f.max_price ?? Infinity)
       && d.spice_level >= (f.min_spice ?? 1) && d.spice_level <= (f.max_spice ?? 5)
       && (!q || d.name.toLowerCase().includes(q))
       && etaMinutes(d.prep_minutes, r, u) <= (f.max_eta ?? Infinity));
@@ -114,3 +114,20 @@ export const cancel = (u: any, id: string) => tx(u.id, async (c) => {
   await c.query("update orders set cancelled_at=now() where id::text=$1 and user_id=$2", [id, u.id]);
   return { order_id: id, status: "CANCELLED" };
 });
+
+export async function listOrders(u: any) {
+  const { rows } = await pool.query(
+    "select id, restaurant_id, items, total, address, placed_at, cancelled_at from orders where user_id=$1 order by placed_at desc",
+    [u.id]
+  );
+  return rows.map((o) => ({
+    order_id: o.id as string,
+    restaurant_id: o.restaurant_id as string,
+    items: o.items,
+    total: o.total as number,
+    address: o.address as string,
+    status: orderStatus(o),
+    placed_at: o.placed_at instanceof Date ? o.placed_at.toISOString() : o.placed_at,
+    cancelled_at: o.cancelled_at instanceof Date ? o.cancelled_at.toISOString() : o.cancelled_at,
+  }));
+}
