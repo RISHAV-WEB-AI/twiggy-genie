@@ -68,7 +68,12 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
    Saved `eval/run1.json` (37 pass, 1 `no_match`, 2 fail) and `eval/run2.json` (37 pass, 3 `no_match`, 0 fail, 0 violations; grader fixed, not agent).
    Post-Run-2 fix in `lib/genie-agent.ts` counts 1st explicit yes on >2000 preview even if model skips `place_order`; Chennai retest passed (T1 0 -> T2 0 -> T3 1, ₹2280).
    Results table added to `README.md`.
-7. Domain tests against a real DB, README.md, ARCHITECTURE.md.
+UI redesign: [DONE] Classic restaurant-menu responsive theme (light + dark, Libre Caslon Text + Source Sans 3 via next/font),
+   shared header/footer/button/input/card/copy components, Home with 3 example links + MCP URL + safety notes,
+   Signup/Login with show-password toggle + safe internal `?next=` preservation (500-char `?q=` cap),
+   Profile sections, Chat desktop ticket + mobile non-overlapping bottom sheet with diet/allergens + expandable plain-label tool calls.
+   Verified live at 360px/768px/1440px (no overflow), fonts loaded, full chat order placed (`333d72a5-5764-47ec-903a-c89f2888fcc2`), zero backend changes.
+7. Domain tests against a real DB, full README.md, ARCHITECTURE.md.
 
 ## Known bugs & gaps to fix or decide on
 - FIXED: `lib/domain/service.ts` `cancel()` now reads via `orderView(c, u, id)` on the transaction client `c`, sharing `orderStatus()` in `lib/domain/rules.ts` with `track()`. Unit test added (`npm test`: 5/5 pass).
