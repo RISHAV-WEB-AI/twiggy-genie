@@ -2,7 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { jsonSchema, stepCountIs, streamText, tool, type ModelMessage } from "ai";
 import { pool } from "./db";
-import { extractMaxTotal } from "./domain/rules";
+import { extractMaxTotal, userSaidYes } from "./domain/rules";
 import { EMPTY_CHAT_STATE, checkChatPriceLimit, evaluatePlaceOrder, type ChatState } from "./genie-gate";
 import { createInMemoryMcpClient } from "./mcp-client";
 
@@ -161,6 +161,12 @@ export async function runGenieTurn(opts: {
           }
 
           if (def.name === "preview_order") {
+            if (state.pending_confirmation_id && state.pending_shown_at && userSaidYes(userMessage, true)) {
+              const msg = `Preview for ₹${state.pending_total} is already pending from an earlier turn. Call place_order directly.`;
+              toolCalls.push({ name: def.name, args, ok: true, summary: "Reused existing pending preview" });
+              emit({ type: "tool_result", name: def.name, ok: true, summary: "Reused existing pending preview" });
+              return { status: "ALREADY_PREVIEWED", total: state.pending_total, needs_extra_confirm: state.pending_needs_extra, message: msg };
+            }
             const cartParsed = parseMcpResult(await client.callTool({ name: "view_cart", arguments: {} }));
             const cartTotal = cartParsed.ok ? Number(cartParsed.data?.total ?? 0) : 0;
             const limitErr = checkChatPriceLimit(state.max_total, cartTotal);
