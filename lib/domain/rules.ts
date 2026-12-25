@@ -76,3 +76,15 @@ export function orderStatus(o: { placed_at: Date; cancelled_at: Date | null }, n
   const min = (now - o.placed_at.getTime()) / 60000;
   return min < 1 ? "PLACED" : min < 3 ? "ACCEPTED" : min < 8 ? "PREPARING" : min < 15 ? "OUT_FOR_DELIVERY" : "DELIVERED";
 }
+
+export function extractMaxEta(message: string): number | null {
+  const re = /(?:in|within|under|below|less\s+than|max(?:imum)?|at\s+most|no\s+more\s+than|arrives?\s+in|<=)\s*(\d{1,3})\s*(min(?:ute)?s?|hrs?|hours?)\b/gi;
+  let found: number | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(message)) !== null) {
+    const n = Number(m[1]);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    found = /^hr|^hour/i.test(m[2]) ? n * 60 : n;
+  }
+  return found;
+}

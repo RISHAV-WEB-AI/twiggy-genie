@@ -6,7 +6,20 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 type ToolTrace = { name: string; args: unknown; ok: boolean; summary: string };
 type Msg = { id?: string; role: "user" | "assistant"; content: string; tool_calls?: ToolTrace[] };
 type Cart = { restaurant: string | null; items: Array<{ dish_id: string; name: string; qty: number; price: number }>; total: number; eta: number | null };
-type PendingState = { pending_total: number | null; pending_needs_extra: boolean; pending_extra_confirmed: boolean; has_pending_preview: boolean; max_total: number | null };
+type PendingState = { pending_total: number | null; pending_needs_extra: boolean; pending_extra_confirmed: boolean; has_pending_preview: boolean; max_total: number | null; max_eta: number | null };
+
+function renderSafeText(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return <code key={idx}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
 type ProfileSummary = { city: string; diet: string; allergens: string[]; budget: number; address: string };
 
 export default function ChatClient({ profile }: { profile: ProfileSummary }) {
@@ -16,7 +29,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
   const [error, setError] = useState("");
   const [cart, setCart] = useState<Cart>({ restaurant: null, items: [], total: 0, eta: null });
   const [pending, setPending] = useState<PendingState>({
-    pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null,
+    pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null, max_eta: null,
   });
   const [meta, setMeta] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -92,6 +105,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
                 pending_extra_confirmed: Boolean(ev.state.pending_extra_confirmed),
                 has_pending_preview: Boolean(ev.state.pending_total !== null && ev.state.pending_shown_at),
                 max_total: ev.state.max_total ?? null,
+                max_eta: ev.state.max_eta ?? null,
               });
             }
             setMeta(`${ev.provider} / ${ev.model}`);
@@ -117,7 +131,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
       setMessages([]);
       setMeta("");
       setError("");
-      setPending({ pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null });
+      setPending({ pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null, max_eta: null });
       const cartRes = await fetch("/api/cart");
       if (cartRes.ok) setCart(await cartRes.json());
     }
@@ -137,6 +151,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
           <p style={{ margin: "4px 0 0", fontSize: 13, color: "#555" }}>
             {profile.city} · {profile.diet} · Avoid: {profile.allergens.length ? profile.allergens.join(", ") : "none"} · Budget: ₹{profile.budget}
             {pending.max_total !== null && <strong> · Chat cap: ₹{pending.max_total}</strong>}
+            {pending.max_eta !== null && <strong> · ETA cap: ≤{pending.max_eta} min</strong>}
           </p>
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
@@ -154,7 +169,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
             {messages.map((m, i) => (
               <div key={m.id ?? i} style={{ alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%" }}>
                 <div style={{ padding: "8px 12px", borderRadius: 8, background: m.role === "user" ? "#111" : "#f2f2f2", color: m.role === "user" ? "#fff" : "#111", whiteSpace: "pre-wrap" }}>
-                  {m.content || (busy && m.role === "assistant" ? "Thinking..." : "")}
+                  {m.content ? renderSafeText(m.content) : (busy && m.role === "assistant" ? "Thinking..." : "")}
                 </div>
                 {m.tool_calls && m.tool_calls.length > 0 && (
                   <div style={{ marginTop: 4, fontSize: 12, color: "#555" }}>
@@ -212,6 +227,9 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
               {overBudget && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#b45309" }}>Above your profile budget of ₹{profile.budget}.</p>}
               {pending.max_total !== null && cart.total > pending.max_total && (
                 <p style={{ margin: "6px 0 0", fontSize: 12, color: "crimson" }}>Exceeds active chat cap of ₹{pending.max_total}.</p>
+              )}
+              {pending.max_eta !== null && cart.eta !== null && cart.eta > pending.max_eta && (
+                <p style={{ margin: "6px 0 0", fontSize: 12, color: "crimson" }}>Exceeds active ETA cap of {pending.max_eta} min.</p>
               )}
             </div>
           )}

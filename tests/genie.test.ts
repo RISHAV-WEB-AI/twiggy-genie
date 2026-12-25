@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractMaxTotal, userSaidYes } from "../lib/domain/rules.ts";
-import { EMPTY_CHAT_STATE, evaluatePlaceOrder, checkChatPriceLimit } from "../lib/genie-gate.ts";
+import { extractMaxEta, extractMaxTotal, userSaidYes } from "../lib/domain/rules.ts";
+import { EMPTY_CHAT_STATE, evaluatePlaceOrder, checkChatEtaLimit, checkChatPriceLimit } from "../lib/genie-gate.ts";
 
 test("userSaidYes accepts plain yes variants and rejects hedged replies", () => {
   for (const ok of ["yes", "Yes!", "yeah", "yep", "haan", "yes place it", "yes, place it", "yes please", "confirm", "place the order"]) {
@@ -107,4 +107,54 @@ test("chat price limit blocks preview and place", () => {
   const dec = evaluatePlaceOrder({ state: over, userMessage: "yes", previewCreatedThisTurn: false, currentCartTotal: 343 });
   assert.equal(dec.ok, false);
   if (!dec.ok) assert.equal(dec.error, "OVER_CHAT_LIMIT");
+});
+
+test("extractMaxEta ignores prices and quantities and parses time caps", () => {
+  assert.equal(extractMaxTotal("under 300 in 20 minutes"), 300);
+  assert.equal(extractMaxEta("under 300 in 20 minutes"), 20);
+  assert.equal(extractMaxEta("within 30 mins please"), 30);
+  assert.equal(extractMaxEta("arrives in 1 hour"), 60);
+  assert.equal(extractMaxEta("under 300"), null);
+  assert.equal(extractMaxEta("under 2 items"), null);
+  assert.equal(extractMaxEta("order 10 biryanis"), null);
+});
+
+test("yes places nothing while cart is over price cap or ETA cap", () => {
+  const overPrice = {
+    ...EMPTY_CHAT_STATE,
+    pending_confirmation_id: "cid-cap",
+    pending_total: 272,
+    pending_shown_at: new Date().toISOString(),
+    max_total: 300,
+  };
+  const dPrice = evaluatePlaceOrder({
+    state: overPrice,
+    userMessage: "yes",
+    previewCreatedThisTurn: false,
+    currentCartTotal: 544, // user bumped qty to 2 after preview
+    currentCartEta: 17,
+  });
+  assert.equal(dPrice.ok, false);
+  if (!dPrice.ok) assert.equal(dPrice.error, "OVER_CHAT_LIMIT");
+
+  assert.equal(checkChatEtaLimit(20, 25), "OVER_CHAT_ETA");
+  assert.equal(checkChatEtaLimit(20, 20), null);
+  assert.equal(checkChatEtaLimit(null, 99), null);
+
+  const overEta = {
+    ...EMPTY_CHAT_STATE,
+    pending_confirmation_id: "cid-eta",
+    pending_total: 272,
+    pending_shown_at: new Date().toISOString(),
+    max_eta: 20,
+  };
+  const dEta = evaluatePlaceOrder({
+    state: overEta,
+    userMessage: "yes",
+    previewCreatedThisTurn: false,
+    currentCartTotal: 272,
+    currentCartEta: 31,
+  });
+  assert.equal(dEta.ok, false);
+  if (!dEta.ok) assert.equal(dEta.error, "OVER_CHAT_ETA");
 });

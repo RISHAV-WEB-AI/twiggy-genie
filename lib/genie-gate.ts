@@ -7,6 +7,7 @@ export type ChatState = {
   pending_extra_confirmed: boolean;
   pending_shown_at: string | null;
   max_total: number | null;
+  max_eta: number | null;
 };
 
 export const EMPTY_CHAT_STATE: ChatState = {
@@ -16,10 +17,16 @@ export const EMPTY_CHAT_STATE: ChatState = {
   pending_extra_confirmed: false,
   pending_shown_at: null,
   max_total: null,
+  max_eta: null,
 };
 
 export function checkChatPriceLimit(maxTotal: number | null, cartTotal: number): string | null {
   if (maxTotal !== null && cartTotal > maxTotal) return "OVER_CHAT_LIMIT";
+  return null;
+}
+
+export function checkChatEtaLimit(maxEta: number | null, cartEta: number | null): string | null {
+  if (maxEta !== null && cartEta !== null && cartEta > maxEta) return "OVER_CHAT_ETA";
   return null;
 }
 
@@ -32,8 +39,9 @@ export function evaluatePlaceOrder(input: {
   userMessage: string;
   previewCreatedThisTurn: boolean;
   currentCartTotal: number | null;
+  currentCartEta?: number | null;
 }): PlaceGateDecision {
-  const { state, userMessage, previewCreatedThisTurn, currentCartTotal } = input;
+  const { state, userMessage, previewCreatedThisTurn, currentCartTotal, currentCartEta = null } = input;
 
   if (previewCreatedThisTurn) {
     return {
@@ -60,7 +68,14 @@ export function evaluatePlaceOrder(input: {
     return {
       ok: false,
       error: "OVER_CHAT_LIMIT",
-      message: `Cart total ₹${currentCartTotal} exceeds your chat limit of ₹${state.max_total}.`,
+      message: `Whole-order cart total ₹${currentCartTotal} exceeds your chat limit of ₹${state.max_total}. Offer to restore the previous quantity or suggest items that fit under ₹${state.max_total}.`,
+    };
+  }
+  if (checkChatEtaLimit(state.max_eta, currentCartEta)) {
+    return {
+      ok: false,
+      error: "OVER_CHAT_ETA",
+      message: `Estimated delivery time ${currentCartEta} min exceeds your chat ETA limit of ${state.max_eta} min. Suggest faster alternatives.`,
     };
   }
   if (state.pending_needs_extra && !state.pending_extra_confirmed) {

@@ -33,6 +33,7 @@ export async function GET(req: Request) {
       pending_extra_confirmed: state.pending_extra_confirmed,
       has_pending_preview: Boolean(state.pending_confirmation_id),
       max_total: state.max_total,
+      max_eta: state.max_eta,
     },
     cart,
     profile: {
