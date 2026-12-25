@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
   const user = await userFromSession();
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?next=/profile");
   return <ProfileClient initial={toProfileDTO(user)} />;
 }

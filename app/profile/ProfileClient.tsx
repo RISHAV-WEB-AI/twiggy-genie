@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { ProfileDTO } from "../../lib/auth";
+import CopyButton from "../components/CopyButton";
+import SiteFooter from "../components/SiteFooter";
+import SiteHeader from "../components/SiteHeader";
 
 const CITIES = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"];
 const DIETS = ["veg", "jain", "eggetarian", "nonveg"];
 const ALLERGENS = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"];
-
-const fieldStyle = { display: "block", width: "100%", padding: "8px", marginTop: 4, boxSizing: "border-box" as const };
 
 export default function ProfileClient({ initial }: { initial: ProfileDTO }) {
   const router = useRouter();
@@ -23,6 +24,8 @@ export default function ProfileClient({ initial }: { initial: ProfileDTO }) {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tokenBusy, setTokenBusy] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
 
   function toggleAllergen(a: string) {
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
@@ -46,6 +49,8 @@ export default function ProfileClient({ initial }: { initial: ProfileDTO }) {
       }
       setStatus("Profile saved.");
       router.refresh();
+    } catch {
+      setError("Could not reach the server. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -54,88 +59,136 @@ export default function ProfileClient({ initial }: { initial: ProfileDTO }) {
   async function generateToken() {
     setError("");
     setStatus("");
-    const res = await fetch("/api/profile/token", { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) {
-      setError(data.error || "Could not generate MCP token.");
-      return;
+    setTokenBusy(true);
+    try {
+      const res = await fetch("/api/profile/token", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        setError(data.error || "Could not generate MCP token.");
+        return;
+      }
+      setMcpToken(data.token);
+      setHasMcpToken(true);
+      setStatus("New MCP token generated. Copy it now — it will not be shown again.");
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    } finally {
+      setTokenBusy(false);
     }
-    setMcpToken(data.token);
-    setHasMcpToken(true);
-    setStatus("New MCP token generated. Copy it now — it will not be shown again.");
   }
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    setLogoutBusy(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLogoutBusy(false);
+    }
   }
 
   return (
-    <main style={{ maxWidth: 520, margin: "40px auto", padding: "0 16px", fontFamily: "system-ui, sans-serif" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>Profile</h1>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}><Link href="/chat">Genie Chat</Link><button type="button" onClick={logout}>Log out</button></div>
-      </div>
-      <p style={{ marginTop: 0 }}>Signed in as <strong>{initial.email}</strong></p>
-
-      <form onSubmit={saveProfile} style={{ display: "grid", gap: 12 }}>
-        <label>
-          Delivery address
-          <input type="text" required value={address} onChange={(e) => setAddress(e.target.value)} style={fieldStyle} />
-        </label>
-        <label>
-          City
-          <select value={city} onChange={(e) => setCity(e.target.value)} style={fieldStyle}>
-            {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
-        <label>
-          Diet
-          <select value={diet} onChange={(e) => setDiet(e.target.value)} style={fieldStyle}>
-            {DIETS.map((d) => <option key={d} value={d}>{d}</option>)}
-          </select>
-        </label>
-        <fieldset style={{ padding: 8 }}>
-          <legend>Allergens to avoid</legend>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-            {ALLERGENS.map((a) => (
-              <label key={a}>
-                <input type="checkbox" checked={allergens.includes(a)} onChange={() => toggleAllergen(a)} /> {a}
-              </label>
-            ))}
+    <div className="tg-shell">
+      <SiteHeader signedIn />
+      <main className="tg-main tg-main-medium">
+        <div className="tg-profile-head">
+          <div>
+            <h1>Profile</h1>
+            <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: "0.95rem" }}>
+              Signed in as <strong>{initial.email}</strong>
+            </p>
           </div>
-        </fieldset>
-        <label>
-          Budget (INR)
-          <input type="number" required min={100} max={50000} value={budget} onChange={(e) => setBudget(Number(e.target.value))} style={fieldStyle} />
-        </label>
-        <button type="submit" disabled={busy} style={{ padding: "10px 16px" }}>
-          {busy ? "Saving..." : "Save profile"}
-        </button>
-      </form>
+          <div className="tg-cta-row">
+            <Link href="/chat" className="tg-btn tg-btn-sm">Genie Chat</Link>
+            <button type="button" onClick={logout} disabled={logoutBusy} className="tg-btn tg-btn-secondary tg-btn-sm">
+              {logoutBusy ? "Logging out..." : "Log out"}
+            </button>
+          </div>
+        </div>
 
-      <hr style={{ margin: "24px 0" }} />
-
-      <section>
-        <h2>MCP Bearer Token</h2>
-        <p>{hasMcpToken ? "An MCP token is active (stored as SHA-256 hash only). Generating a new one replaces it." : "No MCP token generated yet."}</p>
-        <button type="button" onClick={generateToken} style={{ padding: "8px 14px" }}>
-          {hasMcpToken ? "Generate new MCP token" : "Generate MCP token"}
-        </button>
-        {mcpToken && (
-          <div style={{ marginTop: 12, padding: 12, border: "1px solid #999", background: "#f7f7f7" }}>
-            <p style={{ margin: "0 0 8px", fontWeight: "bold" }}>Copy this token now (shown once):</p>
-            <code style={{ wordBreak: "break-all" }}>{mcpToken}</code>
-            <div style={{ marginTop: 8 }}>
-              <button type="button" onClick={() => navigator.clipboard?.writeText(mcpToken)}>Copy token</button>
+        <form onSubmit={saveProfile} className="tg-profile-stack">
+          <section className="tg-card" aria-labelledby="sec-delivery">
+            <h2 id="sec-delivery" className="tg-section-title">Delivery</h2>
+            <div style={{ marginTop: 16 }}>
+              <div className="tg-field">
+                <label htmlFor="pf-address" className="tg-label">Delivery address</label>
+                <input id="pf-address" type="text" required value={address} onChange={(e) => setAddress(e.target.value)} className="tg-input" />
+                <span className="tg-hint">All orders use this address.</span>
+              </div>
+              <div className="tg-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="pf-city" className="tg-label">City</label>
+                <select id="pf-city" value={city} onChange={(e) => setCity(e.target.value)} className="tg-select">
+                  {CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                <span className="tg-hint">Delivery ETAs are calculated from your city centre to each restaurant.</span>
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          </section>
 
-      {status && <p style={{ color: "green", marginTop: 16 }}>{status}</p>}
-      {error && <p style={{ color: "crimson", marginTop: 16 }}>{error}</p>}
-    </main>
+          <section className="tg-card" aria-labelledby="sec-diet">
+            <h2 id="sec-diet" className="tg-section-title">Diet and allergens</h2>
+            <div style={{ marginTop: 16 }}>
+              <div className="tg-field">
+                <label htmlFor="pf-diet" className="tg-label">Diet</label>
+                <select id="pf-diet" value={diet} onChange={(e) => setDiet(e.target.value)} className="tg-select">
+                  {DIETS.map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+              <fieldset className="tg-fieldset" style={{ marginBottom: 0 }}>
+                <legend>Allergens to avoid</legend>
+                <div className="tg-checkbox-grid">
+                  {ALLERGENS.map((a) => (
+                    <label key={a} className="tg-checkbox-label">
+                      <input type="checkbox" checked={allergens.includes(a)} onChange={() => toggleAllergen(a)} />
+                      <span>{a.replace("_", " ")}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          </section>
+
+          <section className="tg-card" aria-labelledby="sec-budget">
+            <h2 id="sec-budget" className="tg-section-title">Budget</h2>
+            <div style={{ marginTop: 16 }}>
+              <div className="tg-field" style={{ marginBottom: 16 }}>
+                <label htmlFor="pf-budget" className="tg-label">Typical order budget (INR)</label>
+                <input id="pf-budget" type="number" required min={100} max={50000} value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="tg-input" />
+                <span className="tg-hint">Genie warns you when a cart goes above this amount.</span>
+              </div>
+              <button type="submit" disabled={busy} className="tg-btn">
+                {busy ? "Saving..." : "Save profile"}
+              </button>
+            </div>
+          </section>
+        </form>
+
+        <section className="tg-card" style={{ marginTop: 20 }} aria-labelledby="sec-token">
+          <h2 id="sec-token" className="tg-section-title">MCP token</h2>
+          <p style={{ margin: "12px 0 14px", fontSize: "0.95rem", color: "var(--muted)" }}>
+            {hasMcpToken
+              ? "An MCP token is active (stored as a SHA-256 hash only). Generating a new token replaces the old one."
+              : "No MCP token generated yet. Create one to connect an external MCP client to /mcp."}
+          </p>
+          <button type="button" onClick={generateToken} disabled={tokenBusy} className="tg-btn tg-btn-secondary">
+            {tokenBusy ? "Generating..." : hasMcpToken ? "Generate new MCP token" : "Generate MCP token"}
+          </button>
+          {mcpToken && (
+            <div className="tg-token-box" role="status">
+              <p style={{ margin: 0, fontWeight: 700, color: "var(--warn)" }}>
+                Warning: copy this token now. It is shown only once and cannot be retrieved later.
+              </p>
+              <code className="tg-token-value">{mcpToken}</code>
+              <CopyButton text={mcpToken} label="Copy token" />
+            </div>
+          )}
+        </section>
+
+        {status && <p role="status" className="tg-alert tg-alert-ok" style={{ marginTop: 16 }}>{status}</p>}
+        {error && <p role="alert" className="tg-alert tg-alert-error" style={{ marginTop: 16 }}>{error}</p>}
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

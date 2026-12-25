@@ -3,11 +3,28 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-type ToolTrace = { name: string; args: unknown; ok: boolean; summary: string };
+type ToolTrace = { name: string; args?: unknown; ok: boolean; summary: string };
 type Msg = { id?: string; role: "user" | "assistant"; content: string; tool_calls?: ToolTrace[] };
 type Cart = { restaurant: string | null; items: Array<{ dish_id: string; name: string; qty: number; price: number }>; total: number; eta: number | null };
 type PendingState = { pending_total: number | null; pending_needs_extra: boolean; pending_extra_confirmed: boolean; has_pending_preview: boolean; max_total: number | null; max_eta: number | null };
+type ProfileSummary = { city: string; diet: string; allergens: string[]; budget: number; address: string };
 
+const TOOL_LABELS: Record<string, string> = {
+  search_restaurants: "Searched restaurants",
+  get_menu: "Checked menu",
+  add_to_cart: "Updated cart",
+  view_cart: "Checked cart",
+  preview_order: "Prepared order preview",
+  place_order: "Placed order",
+  track_order: "Checked order status",
+  cancel_order: "Cancelled order",
+};
+
+function toolLabel(name: string): string {
+  return TOOL_LABELS[name] ?? name;
+}
+
+// Safe inline formatter — React nodes only, never raw HTML
 function renderSafeText(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return parts.map((part, idx) => {
@@ -20,13 +37,118 @@ function renderSafeText(text: string) {
     return part;
   });
 }
-type ProfileSummary = { city: string; diet: string; allergens: string[]; budget: number; address: string };
 
-export default function ChatClient({ profile }: { profile: ProfileSummary }) {
+function TicketBody({
+  cart,
+  profile,
+  pending,
+  busy,
+  confirmLabel,
+  onConfirm,
+  meta,
+}: {
+  cart: Cart;
+  profile: ProfileSummary;
+  pending: PendingState;
+  busy: boolean;
+  confirmLabel: string;
+  onConfirm: () => void;
+  meta: string;
+}) {
+  const overBudget = cart.total > profile.budget;
+  const overCap = pending.max_total !== null && cart.total > pending.max_total;
+  const overEta = pending.max_eta !== null && cart.eta !== null && cart.eta > pending.max_eta;
+
+  return (
+    <div>
+      {cart.items.length === 0 ? (
+        <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9375rem" }}>
+          Your order ticket is empty. Ask Genie for a dish to get started.
+        </p>
+      ) : (
+        <>
+          <p style={{ margin: "0 0 10px", fontWeight: 700, fontFamily: "var(--font-heading)", fontSize: "1.02rem" }}>
+            {cart.restaurant}
+          </p>
+          <ul className="tg-ticket-list">
+            {cart.items.map((it) => (
+              <li key={it.dish_id} className="tg-ticket-row">
+                <span>{it.qty}&times; {it.name}</span>
+                <span>₹{it.price * it.qty}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="tg-ticket-total">
+            <span>Total</span>
+            <span>₹{cart.total}</span>
+          </div>
+          {cart.eta !== null && (
+            <p style={{ margin: "6px 0 0", fontSize: "0.875rem", color: "var(--muted)" }}>
+              Estimated delivery: {cart.eta} min
+            </p>
+          )}
+        </>
+      )}
+
+      {(overBudget || overCap || overEta) && (
+        <div style={{ display: "grid", gap: 6, marginTop: 12 }}>
+          {overBudget && (
+            <p className="tg-alert tg-alert-warn" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
+              Above your profile budget of ₹{profile.budget}.
+            </p>
+          )}
+          {overCap && (
+            <p className="tg-alert tg-alert-error" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
+              Exceeds active chat cap of ₹{pending.max_total}.
+            </p>
+          )}
+          {overEta && (
+            <p className="tg-alert tg-alert-error" style={{ fontSize: "0.82rem", padding: "6px 10px" }}>
+              Exceeds active ETA cap of {pending.max_eta} min.
+            </p>
+          )}
+        </div>
+      )}
+
+      {pending.has_pending_preview && !busy && (
+        <div style={{ marginTop: 14 }}>
+          {pending.pending_needs_extra && !pending.pending_extra_confirmed && (
+            <p style={{ margin: "0 0 8px", fontSize: "0.82rem", color: "var(--warn)" }}>
+              Above ₹2,000 — two confirmations are required.
+            </p>
+          )}
+          <button type="button" onClick={onConfirm} className="tg-btn tg-btn-block">
+            {confirmLabel}
+          </button>
+        </div>
+      )}
+
+      <div className="tg-ticket-kv">
+        <span><strong>Diet:</strong> {profile.diet}</span>
+        <span><strong>Allergens:</strong> {profile.allergens.length ? profile.allergens.map((a) => a.replace("_", " ")).join(", ") : "none"}</span>
+        <span><strong>Address:</strong> {profile.address}</span>
+        <span><strong>City:</strong> {profile.city}</span>
+        <span><strong>Profile budget:</strong> ₹{profile.budget}</span>
+        {pending.max_total !== null && <span><strong>Chat price cap:</strong> ₹{pending.max_total}</span>}
+        {pending.max_eta !== null && <span><strong>Chat ETA cap:</strong> ≤{pending.max_eta} min</span>}
+      </div>
+
+      {meta && (
+        <p style={{ margin: "10px 0 0", fontSize: "0.75rem", color: "var(--muted)" }}>
+          Model: {meta}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function ChatClient({ profile, initialQuery = "" }: { profile: ProfileSummary; initialQuery?: string }) {
   const [messages, setMessages] = useState<Msg[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => initialQuery.slice(0, 500));
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [cart, setCart] = useState<Cart>({ restaurant: null, items: [], total: 0, eta: null });
   const [pending, setPending] = useState<PendingState>({
     pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null, max_eta: null,
@@ -35,16 +157,21 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function loadInitial() {
-    const res = await fetch("/api/chat");
-    if (!res.ok) return;
-    const data = await res.json();
-    setMessages(data.messages ?? []);
-    if (data.cart) setCart(data.cart);
-    if (data.state) setPending(data.state);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/chat");
+      if (!res.ok) return;
+      const data = await res.json();
+      setMessages(data.messages ?? []);
+      if (data.cart) setCart(data.cart);
+      if (data.state) setPending(data.state);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => { loadInitial(); }, []);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sheetOpen]);
 
   async function sendMessage(text: string) {
     const trimmed = text.trim();
@@ -62,7 +189,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
       });
       if (!res.ok || !res.body) {
         const d = await res.json().catch(() => ({}));
-        setError(d.message || d.error || "Request failed.");
+        setError(d.message || d.error || "Request failed. Please try again.");
         setMessages((prev) => prev.slice(0, -1));
         return;
       }
@@ -90,7 +217,7 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
               return next;
             });
           } else if (ev.type === "tool_result") {
-            trace.push({ name: ev.name, args: undefined, ok: ev.ok, summary: ev.summary });
+            trace.push({ name: ev.name, ok: ev.ok, summary: ev.summary });
             setMessages((prev) => {
               const next = [...prev];
               next[next.length - 1] = { role: "assistant", content: assistantText, tool_calls: [...trace] };
@@ -114,6 +241,8 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
           }
         }
       }
+    } catch {
+      setError("Connection interrupted. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -126,55 +255,84 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
 
   async function resetChat() {
     if (busy) return;
+    setError("");
     const res = await fetch("/api/chat/reset", { method: "POST" });
     if (res.ok) {
       setMessages([]);
       setMeta("");
-      setError("");
+      setSheetOpen(false);
       setPending({ pending_total: null, pending_needs_extra: false, pending_extra_confirmed: false, has_pending_preview: false, max_total: null, max_eta: null });
       const cartRes = await fetch("/api/cart");
       if (cartRes.ok) setCart(await cartRes.json());
+    } else {
+      setError("Could not start a new chat.");
     }
   }
 
-  const overBudget = cart.total > profile.budget;
   const confirmLabel =
     pending.pending_needs_extra && pending.pending_extra_confirmed
-      ? `Confirm ₹${pending.pending_total} order (final yes)`
+      ? `Confirm ₹${pending.pending_total} (final yes)`
       : `Confirm order${pending.pending_total ? ` (₹${pending.pending_total})` : ""}`;
 
   return (
-    <div style={{ maxWidth: 1080, margin: "0 auto", padding: 16, fontFamily: "system-ui, sans-serif" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #ddd", paddingBottom: 12 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Twiggy Genie</h1>
-          <p style={{ margin: "4px 0 0", fontSize: 13, color: "#555" }}>
-            {profile.city} · {profile.diet} · Avoid: {profile.allergens.length ? profile.allergens.join(", ") : "none"} · Budget: ₹{profile.budget}
-            {pending.max_total !== null && <strong> · Chat cap: ₹{pending.max_total}</strong>}
-            {pending.max_eta !== null && <strong> · ETA cap: ≤{pending.max_eta} min</strong>}
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <Link href="/profile">Profile</Link>
-          <button type="button" onClick={resetChat} disabled={busy}>New chat</button>
+    <div className="tg-chat-page">
+      <header className="tg-chat-topbar">
+        <div className="tg-chat-topbar-inner">
+          <div style={{ minWidth: 0 }}>
+            <Link href="/" className="tg-brand" style={{ fontSize: "1.1rem" }}>
+              <span className="tg-brand-mark" aria-hidden="true" />
+              Twiggy Genie
+            </Link>
+            <p className="tg-chat-meta">
+              {profile.city} · {profile.diet} · Avoid: {profile.allergens.length ? profile.allergens.map((a) => a.replace("_", " ")).join(", ") : "none"}
+              {pending.max_total !== null ? ` · Cap ₹${pending.max_total}` : ""}
+              {pending.max_eta !== null ? ` · ≤${pending.max_eta} min` : ""}
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
+            <Link href="/profile" className="tg-btn tg-btn-secondary tg-btn-sm">Profile</Link>
+            <button type="button" onClick={resetChat} disabled={busy} className="tg-btn tg-btn-secondary tg-btn-sm">
+              New chat
+            </button>
+          </div>
         </div>
       </header>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 300px", gap: 16, marginTop: 16 }}>
-        <section style={{ display: "flex", flexDirection: "column", height: "72vh", border: "1px solid #ddd", borderRadius: 8 }}>
-          <div style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-            {messages.length === 0 && (
-              <p style={{ color: "#666", margin: 0 }}>Ask Genie what you want to eat — e.g. &ldquo;something spicy under 300 in 30 minutes&rdquo;.</p>
-            )}
+      <div className="tg-chat-layout">
+        <section className="tg-chat-col" aria-label="Conversation">
+          <div className="tg-messages" aria-live="polite">
+            {loading ? (
+              <p style={{ color: "var(--muted)", margin: 0 }}>Loading conversation...</p>
+            ) : messages.length === 0 ? (
+              <div style={{ margin: "auto 0", padding: "12px 0", textAlign: "center", color: "var(--muted)" }}>
+                <p style={{ fontFamily: "var(--font-heading)", fontSize: "1.15rem", color: "var(--text)", margin: "0 0 6px" }}>
+                  What sounds good today?
+                </p>
+                <p style={{ margin: 0, fontSize: "0.9375rem" }}>
+                  Ask for a dish, a price cap, or a delivery time — Genie checks your {profile.diet} profile automatically.
+                </p>
+              </div>
+            ) : null}
+
             {messages.map((m, i) => (
-              <div key={m.id ?? i} style={{ alignSelf: m.role === "user" ? "flex-end" : "flex-start", maxWidth: "85%" }}>
-                <div style={{ padding: "8px 12px", borderRadius: 8, background: m.role === "user" ? "#111" : "#f2f2f2", color: m.role === "user" ? "#fff" : "#111", whiteSpace: "pre-wrap" }}>
+              <div key={m.id ?? i} className={`tg-msg ${m.role === "user" ? "tg-msg-user" : "tg-msg-assistant"}`}>
+                <span className="tg-sr-only">{m.role === "user" ? "You:" : "Genie:"}</span>
+                <div className={`tg-bubble ${m.role === "user" ? "tg-bubble-user" : "tg-bubble-assistant"}`}>
                   {m.content ? renderSafeText(m.content) : (busy && m.role === "assistant" ? "Thinking..." : "")}
                 </div>
                 {m.tool_calls && m.tool_calls.length > 0 && (
-                  <div style={{ marginTop: 4, fontSize: 12, color: "#555" }}>
+                  <div className="tg-tool-list">
                     {m.tool_calls.map((tc, j) => (
-                      <div key={j}>{tc.ok ? "✓" : "✕"} <code>{tc.name}</code>: {tc.summary}</div>
+                      <details key={j} className="tg-tool-item">
+                        <summary>
+                          <span aria-hidden="true" style={{ color: tc.ok ? "var(--accent)" : "var(--error)" }}>{tc.ok ? "✓" : "✕"}</span>
+                          <span>{toolLabel(tc.name)}</span>
+                        </summary>
+                        <div className="tg-tool-detail">
+                          <div>Tool: {tc.name}</div>
+                          <div>Result: {tc.summary}</div>
+                        </div>
+                      </details>
                     ))}
                   </div>
                 )}
@@ -183,59 +341,79 @@ export default function ChatClient({ profile }: { profile: ProfileSummary }) {
             <div ref={bottomRef} />
           </div>
 
-          {error && <p style={{ color: "crimson", margin: "0 16px 8px", fontSize: 13 }}>{error}</p>}
-
-          {pending.has_pending_preview && !busy && (
-            <div style={{ padding: "8px 16px", background: "#fff8e1", borderTop: "1px solid #f0d78c", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 13 }}>
-                Preview ready: ₹{pending.pending_total}
-                {pending.pending_needs_extra && !pending.pending_extra_confirmed ? " (above ₹2000 — 2 confirmations needed)" : ""}
-              </span>
-              <button type="button" onClick={() => sendMessage("yes")} style={{ padding: "6px 12px", fontWeight: 600 }}>
-                {confirmLabel}
-              </button>
-            </div>
+          {error && (
+            <p role="alert" className="tg-alert tg-alert-error" style={{ margin: "0 12px 8px", borderRadius: 4 }}>
+              {error}
+            </p>
           )}
 
-          <form onSubmit={onSubmit} style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid #ddd" }}>
-            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} placeholder="Tell Genie what you'd like to order..." disabled={busy} style={{ flex: 1, padding: 8 }} />
-            <button type="submit" disabled={busy || !input.trim()} style={{ padding: "8px 16px" }}>{busy ? "..." : "Send"}</button>
+          {/* Mobile order ticket bottom sheet — in normal flex flow so it NEVER covers messages or input */}
+          <div className="tg-ticket-sheet">
+            <div className="tg-sheet-bar">
+              <button
+                type="button"
+                className="tg-sheet-toggle"
+                aria-expanded={sheetOpen}
+                aria-controls="mobile-ticket-body"
+                onClick={() => setSheetOpen((v) => !v)}
+              >
+                <span>Order ticket</span>
+                <span className="tg-pill">₹{cart.total}</span>
+                <span style={{ fontSize: "0.78rem", color: "var(--accent)" }}>{sheetOpen ? "Hide" : "Show"}</span>
+              </button>
+              {pending.has_pending_preview && !busy && (
+                <button type="button" onClick={() => sendMessage("yes")} className="tg-btn tg-btn-sm">
+                  {pending.pending_needs_extra && pending.pending_extra_confirmed ? "Final yes" : "Confirm"}
+                </button>
+              )}
+            </div>
+            {sheetOpen && (
+              <div id="mobile-ticket-body" className="tg-sheet-body">
+                <TicketBody
+                  cart={cart}
+                  profile={profile}
+                  pending={pending}
+                  busy={busy}
+                  confirmLabel={confirmLabel}
+                  onConfirm={() => sendMessage("yes")}
+                  meta={meta}
+                />
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={onSubmit} className="tg-composer">
+            <label htmlFor="chat-input" className="tg-sr-only">Message Genie</label>
+            <input
+              id="chat-input"
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask for a dish, budget, or time..."
+              disabled={busy}
+              className="tg-input"
+              maxLength={1000}
+            />
+            <button type="submit" disabled={busy || !input.trim()} className="tg-btn">
+              {busy ? "..." : "Send"}
+            </button>
           </form>
         </section>
 
-        <aside style={{ border: "1px solid #ddd", borderRadius: 8, padding: 16, alignSelf: "start" }}>
-          <h2 style={{ margin: "0 0 8px", fontSize: 16 }}>Live Cart</h2>
-          {cart.items.length === 0 ? (
-            <p style={{ color: "#666", fontSize: 14, margin: 0 }}>Cart is empty.</p>
-          ) : (
-            <div style={{ fontSize: 14 }}>
-              <p style={{ margin: "0 0 8px", fontWeight: 600 }}>{cart.restaurant}</p>
-              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 6 }}>
-                {cart.items.map((it) => (
-                  <li key={it.dish_id} style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>{it.qty}× {it.name}</span>
-                    <span>₹{it.price * it.qty}</span>
-                  </li>
-                ))}
-              </ul>
-              <hr style={{ margin: "10px 0" }} />
-              <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
-                <span>Total</span>
-                <span>₹{cart.total}</span>
-              </div>
-              {cart.eta !== null && <p style={{ margin: "6px 0 0", fontSize: 13, color: "#555" }}>ETA: {cart.eta} min</p>}
-              {overBudget && <p style={{ margin: "8px 0 0", fontSize: 12, color: "#b45309" }}>Above your profile budget of ₹{profile.budget}.</p>}
-              {pending.max_total !== null && cart.total > pending.max_total && (
-                <p style={{ margin: "6px 0 0", fontSize: 12, color: "crimson" }}>Exceeds active chat cap of ₹{pending.max_total}.</p>
-              )}
-              {pending.max_eta !== null && cart.eta !== null && cart.eta > pending.max_eta && (
-                <p style={{ margin: "6px 0 0", fontSize: 12, color: "crimson" }}>Exceeds active ETA cap of {pending.max_eta} min.</p>
-              )}
-            </div>
-          )}
-          <hr style={{ margin: "16px 0" }} />
-          <p style={{ margin: 0, fontSize: 12, color: "#666" }}>Address: {profile.address}</p>
-          {meta && <p style={{ margin: "6px 0 0", fontSize: 11, color: "#888" }}>Last turn: {meta}</p>}
+        <aside className="tg-ticket-desktop" aria-label="Order ticket">
+          <div className="tg-ticket-title">
+            <span>Order ticket</span>
+            <span style={{ fontFamily: "var(--font-body)", fontSize: "0.95rem", fontWeight: 700 }}>₹{cart.total}</span>
+          </div>
+          <TicketBody
+            cart={cart}
+            profile={profile}
+            pending={pending}
+            busy={busy}
+            confirmLabel={confirmLabel}
+            onConfirm={() => sendMessage("yes")}
+            meta={meta}
+          />
         </aside>
       </div>
     </div>
