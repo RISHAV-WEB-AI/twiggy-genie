@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import * as s from "./domain/service";
+import * as s from "./domain/service.ts";
 
 const items = z.array(z.object({ dish_id: z.string(), name: z.string(), qty: z.number(), price: z.number() }));
 const cart = { restaurant: z.string().nullable(), items, total: z.number(), eta: z.number().nullable() };

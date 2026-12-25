@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { buildMcpServer } from "./mcp-server";
+import { buildMcpServer } from "./mcp-server.ts";
 
 export async function createInMemoryMcpClient(user: any) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

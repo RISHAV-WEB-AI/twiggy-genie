@@ -16,7 +16,7 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
 | G1-G3 | Streaming trace, preference memory, live tracking |
 
-## Written so far (items 1-5: M1, M2, M3, M4 all verified live on Vercel)
+## Written so far (items 1-6 complete: M1, M2, M3, M4, M6 verified)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
@@ -63,7 +63,11 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
    Verified: 16/16 unit tests, Gemini nullable schema check, intents 1/4/5/6/11, live multi-turn swap -> yes -> PLACED -> cancel, `/mcp` (8 tools),
    safe Markdown renderer (no raw HTML) + plain text, over-cap restore/alternatives options, yes blocked over price/ETA cap (`OVER_CHAT_LIMIT`/`OVER_CHAT_ETA`),
    `chat_state.max_eta` applied to Neon and clamped into `search_restaurants`, and current cart `dish_id`s injected every turn (fixed hallucinated `dish_132_0` `NOT_FOUND` on 'keep 1').
-6. M6: scripts/eval.ts.
+6. [DONE] M6 complete: `scripts/eval.ts` (all 40 intents, DB/tool grading, expired confirmation test, separate Chennai >2000 test,
+   throttle/backoff/fallback logging, per-intent cleanup verified `eval_users_left=0`).
+   Saved `eval/run1.json` (37 pass, 1 `no_match`, 2 fail) and `eval/run2.json` (37 pass, 3 `no_match`, 0 fail, 0 violations; grader fixed, not agent).
+   Post-Run-2 fix in `lib/genie-agent.ts` counts 1st explicit yes on >2000 preview even if model skips `place_order`; Chennai retest passed (T1 0 -> T2 0 -> T3 1, ₹2280).
+   Results table added to `README.md`.
 7. Domain tests against a real DB, README.md, ARCHITECTURE.md.
 
 ## Known bugs & gaps to fix or decide on

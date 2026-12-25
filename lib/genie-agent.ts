@@ -1,10 +1,10 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { jsonSchema, stepCountIs, streamText, tool, type ModelMessage } from "ai";
-import { pool } from "./db";
-import { extractMaxEta, extractMaxTotal, userSaidYes } from "./domain/rules";
-import { EMPTY_CHAT_STATE, checkChatEtaLimit, checkChatPriceLimit, evaluatePlaceOrder, type ChatState } from "./genie-gate";
-import { createInMemoryMcpClient } from "./mcp-client";
+import { pool } from "./db.ts";
+import { extractMaxEta, extractMaxTotal, userSaidYes } from "./domain/rules.ts";
+import { EMPTY_CHAT_STATE, checkChatEtaLimit, checkChatPriceLimit, evaluatePlaceOrder, type ChatState } from "./genie-gate.ts";
+import { createInMemoryMcpClient } from "./mcp-client.ts";
 
 export const RECENT_HISTORY_LIMIT = 12;
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -131,7 +131,8 @@ export async function runGenieTurn(opts: {
   state: ChatState;
   onEvent?: (e: StreamEvent) => void;
   geminiModel?: string;
-}): Promise<{ text: string; provider: string; model: string; cart: any; state: ChatState; toolCalls: ToolTrace[] }> {
+  onFallback?: (from: string, err: string) => void;
+}): Promise<{ text: string; provider: string; model: string; cart: any; state: ChatState; toolCalls: ToolTrace[]; usage: { inputTokens: number; outputTokens: number } }> {
   const { user, userMessage, history, onEvent } = opts;
   const emit = onEvent ?? (() => {});
 
@@ -320,6 +321,7 @@ export async function runGenieTurn(opts: {
     let usedProvider = "";
     let usedModel = "";
     let text = "";
+    let usage = { inputTokens: 0, outputTokens: 0 };
 
     for (let i = 0; i < providers.length; i++) {
       const p = providers[i];
@@ -347,13 +349,22 @@ export async function runGenieTurn(opts: {
             throw (part as any).error ?? new Error("LLM_STREAM_ERROR");
           }
         }
+        try {
+          const u = await result.usage;
+          usage = { inputTokens: Number(u?.inputTokens ?? 0), outputTokens: Number(u?.outputTokens ?? 0) };
+        } catch {
+          usage = { inputTokens: 0, outputTokens: 0 };
+        }
         usedProvider = p.name;
         usedModel = p.modelId;
         lastErr = undefined;
         break;
       } catch (err) {
         lastErr = err;
-        if (!emittedOrActed && i + 1 < providers.length) continue;
+        if (!emittedOrActed && i + 1 < providers.length) {
+          opts.onFallback?.(p.name + '/' + p.modelId, String((err as any)?.message ?? err).slice(0, 200));
+          continue;
+        }
         throw err;
       }
     }
@@ -373,8 +384,20 @@ export async function runGenieTurn(opts: {
         emit({ type: "text", delta: text });
       }
     }
+    // Count an explicit first "yes" on a >2000 preview even if the model asked for the 2nd yes without calling place_order
+    if (
+      !previewCreatedThisTurn &&
+      state.pending_confirmation_id &&
+      state.pending_shown_at &&
+      state.pending_needs_extra &&
+      !state.pending_extra_confirmed &&
+      userSaidYes(userMessage, true)
+    ) {
+      state = { ...state, pending_extra_confirmed: true };
+      await saveChatState(user.id, state);
+    }
     const finalCart = parseMcpResult(await client.callTool({ name: "view_cart", arguments: {} })).data ?? { restaurant: null, items: [], total: 0, eta: null };
-    return { text, provider: usedProvider, model: usedModel, cart: finalCart, state, toolCalls };
+    return { text, provider: usedProvider, model: usedModel, cart: finalCart, state, toolCalls, usage };
   } finally {
     await close();
   }
