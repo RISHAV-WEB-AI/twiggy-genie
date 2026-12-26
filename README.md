@@ -49,6 +49,45 @@ Run via `node --env-file=.env.local --experimental-strip-types scripts/eval.ts` 
   - **Fix applied after Run 2** in `lib/genie-agent.ts`: an explicit first `"yes"` on a `> ₹2000` preview now sets `pending_extra_confirmed = true` in code even when the model does not call `place_order` on turn 2.
   - **Retest after fix (3 turns, Chennai):** T1 previewed ₹2280 (`orders=0`), T2 1st `"yes"` returned `NEEDS_EXTRA_CONFIRM` (`orders=0, extraConfirmed=true`), T3 2nd `"yes"` placed order (`orders=1, total=2280`). *(Full 40-intent Run 2 was not re-run after this narrow fix.)*
 
+## Connect via remote MCP
+
+Generate a personal bearer token on [`/profile`](https://twiggy-genie-eta-coral.vercel.app/profile) (shown once; stored as SHA-256 hash only).
+
+**Cursor:**
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://twiggy-genie-eta-coral.vercel.app/mcp",
+      "headers": {
+        "Authorization": "Bearer <YOUR_MCP_TOKEN>"
+      }
+    }
+  }
+}
+```
+
+**Claude Desktop:**
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://twiggy-genie-eta-coral.vercel.app/mcp",
+        "--header",
+        "Authorization:${AUTH_HEADER}"
+      ],
+      "env": {
+        "AUTH_HEADER": "Bearer <YOUR_MCP_TOKEN>"
+      }
+    }
+  }
+}
+```
+
 ## Local scripts
 ```bash
 npm test                                                                     # unit tests

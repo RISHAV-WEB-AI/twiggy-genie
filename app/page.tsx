@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const EXAMPLES = [
   "Order something spicy under 300 in 20 minutes",
   "Suggest a filling lunch within my budget",
-  "Add 1 Mysore Masala Dosa from Chaat Hub 1 and preview",
+  "Order a vegetarian dinner under 350 and preview it",
 ];
 
 const MCP_URL = "https://twiggy-genie-eta-coral.vercel.app/mcp";
@@ -101,11 +101,22 @@ export default async function HomePage() {
               <li>Configure your MCP client with the URL above and header <code>Authorization: Bearer &lt;your-token&gt;</code>.</li>
               <li>Available tools: <code>search_restaurants</code>, <code>get_menu</code>, <code>add_to_cart</code>, <code>view_cart</code>, <code>preview_order</code>, <code>place_order</code>, <code>track_order</code>, <code>cancel_order</code>.</li>
             </ol>
-            <pre className="tg-pre">{JSON.stringify({
+            <p className="tg-label" style={{ marginTop: 18, marginBottom: 6 }}>Cursor</p>
+            <pre className="tg-pre" style={{ marginTop: 0 }}>{JSON.stringify({
               mcpServers: {
                 "twiggy-genie": {
                   url: MCP_URL,
                   headers: { Authorization: "Bearer <YOUR_MCP_TOKEN>" },
+                },
+              },
+            }, null, 2)}</pre>
+            <p className="tg-label" style={{ marginTop: 18, marginBottom: 6 }}>Claude Desktop</p>
+            <pre className="tg-pre" style={{ marginTop: 0 }}>{JSON.stringify({
+              mcpServers: {
+                "twiggy-genie": {
+                  command: "npx",
+                  args: ["-y", "mcp-remote", MCP_URL, "--header", "Authorization:${AUTH_HEADER}"],
+                  env: { AUTH_HEADER: "Bearer <YOUR_MCP_TOKEN>" },
                 },
               },
             }, null, 2)}</pre>
