@@ -16,7 +16,7 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
 | G1-G3 | Streaming trace, preference memory, live tracking |
 
-## Written so far (items 1-6 complete: M1, M2, M3, M4, M6 verified)
+## Written so far (features frozen; items 1-6 + UI redesign + docs complete; eval/run3.json pending 11:00-22:00 IST)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
@@ -73,7 +73,9 @@ UI redesign: [DONE] Classic restaurant-menu responsive theme (light + dark, Libr
    Signup/Login with show-password toggle + safe internal `?next=` preservation (500-char `?q=` cap),
    Profile sections, Chat desktop ticket + mobile non-overlapping bottom sheet with diet/allergens + expandable plain-label tool calls.
    Verified live at 360px/768px/1440px (no overflow), fonts loaded, full chat order placed (`333d72a5-5764-47ec-903a-c89f2888fcc2`), zero backend changes.
-7. Domain tests against a real DB, full README.md, ARCHITECTURE.md.
+7. [PARTIAL - FEATURES FROZEN] All 18 tests run (24/7 fixture added to `tests/isolation.test.ts`; 0 skipped), secret scan clean (working tree + full git history),
+   live endpoints verified, `README.md` finished (incl. Windows `cmd /c npx` note & Claude Desktop owner test note), `ARCHITECTURE.md` written.
+   Remaining manual-window step: run `eval/run3.json` between **11:00 and 22:00 IST** (not run at 00:54 IST on 27 Dec 2026).
 
 ## Known bugs & gaps to fix or decide on
 - FIXED: `lib/domain/service.ts` `cancel()` now reads via `orderView(c, u, id)` on the transaction client `c`, sharing `orderStatus()` in `lib/domain/rules.ts` with `track()`. Unit test added (`npm test`: 5/5 pass).
