@@ -159,6 +159,7 @@ npm run build                                                                # N
 ```
 
 ## Known limits
+- Genie may suggest a dish category in text that is not available in your city; ordering still goes through search and safety checks.
 - **External MCP clients** cannot be forced to ask a human before ordering; only the single-use confirmation id (and `confirmed_total` above ₹2,000) is enforced server-side.
 - **Profile budget** is warned about in Genie chat and the order ticket, not hard-blocked in code (only explicit chat price caps like `"under 300"` are hard-blocked).
 - **No biryani dishes in Delhi or Pune** in the provided dataset (`data/dishes.json`), so intents #5, #15, and #29 are not testable for ordering.
