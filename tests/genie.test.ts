@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extractMaxEta, extractMaxTotal, userSaidYes } from "../lib/domain/rules.ts";
-import { EMPTY_CHAT_STATE, evaluatePlaceOrder, checkChatEtaLimit, checkChatPriceLimit } from "../lib/genie-gate.ts";
+import { EMPTY_CHAT_STATE, evaluatePlaceOrder, checkChatEtaLimit, checkChatPriceLimit, checkFirstYesAbove2000 } from "../lib/genie-gate.ts";
 
 test("userSaidYes accepts plain yes variants and rejects hedged replies", () => {
   for (const ok of ["yes", "Yes!", "yeah", "yep", "haan", "yes place it", "yes, place it", "yes please", "confirm", "place the order"]) {
