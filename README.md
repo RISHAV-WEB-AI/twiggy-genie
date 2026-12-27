@@ -104,6 +104,14 @@ A dedicated demo account exists on the live app (password used nowhere else):
 
 > **Verified:** The project owner tested the MCP server in **Claude Desktop (Windows)** end-to-end with a full order. The exact `npx -y mcp-remote ...` command shape was also verified programmatically via `@modelcontextprotocol/sdk` `StdioClientTransport` (8 tools listed + `view_cart`).
 
+## Tested in Claude Desktop
+
+End-to-end order placed and tracked in **Claude Desktop (Windows)** using the remote `twiggy-genie` MCP server (`Sweet Corner 85`, `Mysore Masala Dosa (Regular)`, ₹272, ETA 17 min, Order ID `5eac584e-401e-4acf-8676-a61f6a61d6f0`).
+
+![Claude Desktop order preview via Twiggy Genie MCP](docs/claude-preview.png)
+
+![Claude Desktop order placed and tracked via Twiggy Genie MCP](docs/claude-order.png)
+
 ## Evaluation results (M6 — all 40 intents)
 
 Run via `node --env-file=.env.local --experimental-strip-types scripts/eval.ts` using the exact `runGenieTurn()` function called by `/api/chat`, with a fresh DB user per intent (deleted in `finally` afterwards). Results are graded from Postgres rows and tool records.
