@@ -14,9 +14,9 @@ Full spec: IMPLEMENTATION_PLAN.md. Rules: AGENTS.md. Dataset: data/.
 | M4 | Genie web chat on the same MCP tools: multi-turn, one clarifying question, preview, wait for yes |
 | M5 | Guardrails in code: allergen, diet, ask again above 2000, ignore injected text |
 | M6 | Eval script on 25+ intents: success, violations, tool calls, latency, cost |
-| G1-G3 | Streaming trace, preference memory, live tracking |
+| G1-G3 | G1 streaming trace done; G2 preference memory and G3 live push tracking **not built** |
 
-## Written so far (features frozen; items 1-6 + UI redesign + docs complete; eval/run3.json pending 11:00-22:00 IST)
+## Written so far (submission-ready: items 1-7 + UI redesign + eval Run 1/2/3 complete; G2 & G3 not built)
 | File | Contents |
 |---|---|
 | lib/domain/rules.ts, tests/ | diet, allergen, hours, ETA, confirmation, yes-check |
@@ -75,7 +75,8 @@ UI redesign: [DONE] Classic restaurant-menu responsive theme (light + dark, Libr
    Verified live at 360px/768px/1440px (no overflow), fonts loaded, full chat order placed (`333d72a5-5764-47ec-903a-c89f2888fcc2`), zero backend changes.
 7. [PARTIAL - FEATURES FROZEN] All 18 tests run (24/7 fixture added to `tests/isolation.test.ts`; 0 skipped), secret scan clean (working tree + full git history),
    live endpoints verified, `README.md` finished (incl. Windows `cmd /c npx` note & Claude Desktop owner test note), `ARCHITECTURE.md` written.
-   Remaining manual-window step: run `eval/run3.json` between **11:00 and 22:00 IST** (not run at 00:54 IST on 27 Dec 2026).
+   [DONE] `eval/run3.json` completed at `27/12/2026, 14:14:57` IST (37 pass, 3 `no_match`, 0 fail, 0 violations, expired test PASS, Chennai >₹2000 PASS; resumed once on #40 after transient `ECONNRESET`).
+   Live Bengaluru test login added to `README.md` (`demo-judge@twiggy-genie.example`). `G2` and `G3` marked **Not built**.
 
 ## Known bugs & gaps to fix or decide on
 - FIXED: `lib/domain/service.ts` `cancel()` now reads via `orderView(c, u, id)` on the transaction client `c`, sharing `orderStatus()` in `lib/domain/rules.ts` with `track()`. Unit test added (`npm test`: 5/5 pass).

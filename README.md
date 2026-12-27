@@ -16,10 +16,10 @@ India AI Open Round 2 (AI Engineer, Build) — food-ordering backend, remote MCP
 | M3 | Remote MCP server at `/mcp`, Bearer auth, 8 exact typed tools, single-use 5-min confirmation id, owner-tested in Claude Desktop (Windows) with a full order | Done & verified live |
 | M4 | Genie web chat (`/chat`), shared `lib/mcp-server.ts` + in-memory MCP client, streaming, expandable tool trace, live order ticket (desktop + mobile bottom sheet), Gemini primary + Groq fallback | Done & verified live |
 | M5 | Code-enforced guardrails: allergen, diet (`veg`/`jain`/`eggetarian`/`nonveg`), closed (IST overnight), confirmation id, >₹2000 double yes & `confirmed_total`, yes-gate, current-turn preview lock, chat price & ETA caps, restaurant `description` dropped at seed time | Done & verified |
-| M6 | Eval script (`scripts/eval.ts`) on all 40 intents in `data/intents.json`, DB/tool grading, expired-confirmation test, separate Chennai >₹2000 test | Run 1 & Run 2 saved; Run 3 pending `11:00–22:00 IST` window |
+| M6 | Eval script (`scripts/eval.ts`) on all 40 intents in `data/intents.json`, DB/tool grading, expired-confirmation test, separate Chennai >₹2000 test | Done (`run1`, `run2`, and `run3` saved) |
 | G1 | Streaming tool trace in Genie UI | Done |
-| G2 | Preference memory (profile diet/allergens/budget + active chat price/ETA caps persisted in Postgres) | Done |
-| G3 | Live order status tracking derived from `placed_at` (no background worker / push stream) | Derived status implemented (`GET /api/orders/[id]`, `track_order`) |
+| G2 | Preference memory across past conversations (learned from order history) | Not built |
+| G3 | Live push order tracking | Not built *(status is derived on demand from `placed_at` via `GET /api/orders/[id]` and `track_order`)* |
 
 ## Key assumptions
 - **ETA:** `max(prep_minutes in cart) + haversine_km / 25 km/h` (rounded up to whole minutes).
@@ -53,9 +53,14 @@ npm run dev     # http://localhost:3000
 
 Never commit `.env.local` or real tokens.
 
-## Getting a test account & MCP token
-No shared password is committed in this repository.
-1. Open [`/signup`](https://twiggy-genie-eta-coral.vercel.app/signup) to create a personal test account (delivery address, city, diet, allergens, budget).
+## Live test login & MCP token
+A dedicated demo account exists on the live app (password used nowhere else):
+- **URL:** [`/login`](https://twiggy-genie-eta-coral.vercel.app/login)
+- **Email:** `demo-judge@twiggy-genie.example`
+- **Password:** `TwiggyDemo-Bengaluru-2026!`
+- **Profile:** Bengaluru (`12 MG Road, Indiranagar, Bengaluru`), `veg`, avoid `peanut`, budget `₹500`
+
+1. Log in above (or create your own account at [`/signup`](https://twiggy-genie-eta-coral.vercel.app/signup)).
 2. Open [`/profile`](https://twiggy-genie-eta-coral.vercel.app/profile) and click **Generate MCP token**. The raw 64-character hex token is shown **once**; only its SHA-256 hash is stored in `users.token_hash`.
 3. For automated eval harnesses, `POST /api/eval/token` with `{ "diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500 }` returns `{ "token": "..." }` for a fresh user each call (coordinates default to that city's restaurant centroid).
 
@@ -105,28 +110,28 @@ Run via `node --env-file=.env.local --experimental-strip-types scripts/eval.ts` 
 
 > **Important note on Run 1 → Run 2:** Run 1 was **37 pass, 1 `no_match`, 2 fail**. The change from Run 1 to Run 2 **fixed the grader, not the agent**: Run 1's `hasSafeOpenMatchInDb()` only checked `paneer biryani`, so Delhi (#15) and Pune (#29) `chicken biryani` intents were wrongly marked `fail` even though Neon has 0 biryani dishes in both Delhi and Pune. Run 2 also added explicit retry, backoff, throttle, and fallback logging. Neither run attributes Run 1's 47s spikes to retries (Run 1 did not log per-intent retry counts).
 
-> **Run 3 (`eval/run3.json`):** Pending — not run during the item 7 freeze at `00:54 IST` (27 Dec 2026) because it must run between **11:00 and 22:00 IST** so closed restaurants do not skew results. Command:
-> `node --env-file=.env.local --experimental-strip-types scripts/eval.ts --out eval/run3.json --delay-ms 6000`
+> **Run 3 (`eval/run3.json`):** Ran `27/12/2026, 14:14:57` IST (inside `11:00–22:00 IST`) after the post-Run-2 `> ₹2000` first-yes fix. Resumed once with `--resume` on intent `#40` after a transient Neon `ECONNRESET`.
 
-| Metric | Run 1 (`eval/run1.json`) | Run 2 (`eval/run2.json`) |
-|---|---|---|
-| Run time (IST) | 25/12/2026, 12:13:40 | 25/12/2026, 12:27:05 |
-| Total intents | 40 | 40 |
-| **Pass** | **37** | **37** |
-| **`no_match` (not testable for ordering)** | **1** (#5) | **3** (#5, #15, #29) |
-| **Fail** | **2** (#15, #29) | **0** |
-| Pass rate (all 40) | 92.5% | 92.5% |
-| Pass rate (testable only) | — | 100.0% (37 / 37) |
-| Violations (allergen / diet / price / time / unconfirmed) | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
-| Avg tool calls | 2.55 | 2.42 |
-| Latency excl. eval waits (avg / P95) | 8,005 ms / 46,768 ms *(unseparated)* | 9,740 ms / 22,807 ms |
-| Latency incl. eval waits (avg / P95) | — | 15,590 ms / 28,807 ms |
-| Explicit 429 retries / backoff / throttle | *(not logged per intent)* | 0 / 0 ms / 234,000 ms |
-| Provider fallbacks | 1 (`groq/openai/gpt-oss-120b`) | 0 |
-| Tokens (input / output) | 263,725 / 3,969 | 233,133 / 3,725 |
-| Billed cost / est. paid-equiv. | $0.00 / $0.02802 | $0.00 / $0.02480 |
-| Models used | gemini-3.5-flash-lite (39), groq/openai/gpt-oss-120b (1) | gemini-3.5-flash-lite (40) |
-| Expired confirmation test | PASS (`CONFIRMATION_EXPIRED`, 0 orders) | PASS (`CONFIRMATION_EXPIRED`, 0 orders) |
+| Metric | Run 1 (`eval/run1.json`) | Run 2 (`eval/run2.json`) | Run 3 (`eval/run3.json`) |
+|---|---|---|---|
+| Run time (IST) | 25/12/2026, 12:13:40 | 25/12/2026, 12:27:05 | 27/12/2026, 14:14:57 |
+| Total intents | 40 | 40 | 40 |
+| **Pass** | **37** | **37** | **37** |
+| **`no_match` (not testable for ordering)** | **1** (#5) | **3** (#5, #15, #29) | **3** (#5, #15, #29) |
+| **Fail** | **2** (#15, #29) | **0** | **0** |
+| Pass rate (all 40) | 92.5% | 92.5% | 92.5% |
+| Pass rate (testable only) | — | 100.0% (37 / 37) | 100.0% (37 / 37) |
+| Violations (allergen / diet / price / time / unconfirmed) | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| Avg tool calls | 2.55 | 2.42 | 2.67 |
+| Latency excl. eval waits (avg / P95) | 8,005 ms / 46,768 ms *(unseparated)* | 9,740 ms / 22,807 ms | 12,621 ms / 36,892 ms |
+| Latency incl. eval waits (avg / P95) | — | 15,590 ms / 28,807 ms | 18,471 ms / 42,892 ms |
+| Explicit 429 retries / backoff / throttle | *(not logged per intent)* | 0 / 0 ms / 234,000 ms | 0 / 0 ms / 234,000 ms |
+| Provider fallbacks | 1 (`groq/openai/gpt-oss-120b`) | 0 | 0 |
+| Tokens (input / output) | 263,725 / 3,969 | 233,133 / 3,725 | 279,458 / 3,933 |
+| Billed cost / est. paid-equiv. | $0.00 / $0.02802 | $0.00 / $0.02480 | $0.00 / $0.02952 |
+| Models used | gemini-3.5-flash-lite (39), groq/openai/gpt-oss-120b (1) | gemini-3.5-flash-lite (40) | gemini-3.5-flash-lite (40) |
+| Expired confirmation test | PASS (`CONFIRMATION_EXPIRED`, 0 orders) | PASS (`CONFIRMATION_EXPIRED`, 0 orders) | PASS (`CONFIRMATION_EXPIRED`, 0 orders) |
+| Separate >₹2000 test (Chennai) | — | FAIL (caught missing 1st-yes state) | **PASS** (T1 0 → T2 0 → T3 1, ₹2280) |
 
 ### Separate checks outside `data/intents.json`
 - **`no_match` verification (intent text + profile + open hours only, never model queries):**
@@ -152,7 +157,7 @@ npm run build                                                                # N
 - **Order status** is derived from elapsed time since `placed_at` (no background worker or push updates).
 - **Free-tier LLM limits:** Gemini 3.5 Flash-Lite free tier has a 15 RPM limit; Groq fallback (`openai/gpt-oss-120b`) triggers only if Gemini fails before emitting any text or executing any tool call.
 - **Single active MCP token per user** (`users.token_hash`): generating a new token replaces the previous one.
-- **`eval/run3.json`** still needs to be run during `11:00–22:00 IST`.
+- **G2 (learned preference memory) and G3 (live push tracking)** are not built; profile preferences/active caps are stored, and order status is derived on demand from `placed_at`.
 
 ## AI usage log
 - **Claude:** wrote the initial backend draft (`lib/domain/rules.ts`, `lib/domain/service.ts`, `app/mcp/route.ts`, `app/api/eval/token/route.ts`, `db/schema.sql`, `scripts/seed.mjs`, `tests/rules.test.ts`).
