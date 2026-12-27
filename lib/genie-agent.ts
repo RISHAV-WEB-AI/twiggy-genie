@@ -2,8 +2,8 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { jsonSchema, stepCountIs, streamText, tool, type ModelMessage } from "ai";
 import { pool } from "./db.ts";
-import { extractMaxEta, extractMaxTotal, userSaidYes } from "./domain/rules.ts";
-import { EMPTY_CHAT_STATE, checkChatEtaLimit, checkChatPriceLimit, evaluatePlaceOrder, type ChatState } from "./genie-gate.ts";
+import { cartHash, extractMaxEta, extractMaxTotal, total as linesTotal, userSaidYes } from "./domain/rules.ts";
+import { EMPTY_CHAT_STATE, checkChatEtaLimit, checkChatPriceLimit, checkFirstYesAbove2000, evaluatePlaceOrder, type ChatState } from "./genie-gate.ts";
 import { createInMemoryMcpClient } from "./mcp-client.ts";
 
 export const RECENT_HISTORY_LIMIT = 12;
@@ -95,6 +95,7 @@ function systemPrompt(user: any, state: ChatState, cart: any) {
       : "No preview is pending from an earlier turn.",
     "Rules:",
     "- Use the MCP tools for all restaurant, menu, cart, preview, order, track, and cancel actions. Never invent dishes, dish_ids, restaurants, prices, or order ids.",
+    "- NEVER suggest or mention a specific dish or restaurant by name unless it appeared in a search_restaurants or get_menu tool result in this conversation. If a requested dish conflicts with the user profile or is unavailable, call search_restaurants first before suggesting an alternative.",
     "- Always use exact dish_ids from Current cart above or from a tool result.",
     "- 'Spicy' means min_spice=4. When an active chat price or ETA limit exists, respect it for the whole order.",
     "- If the user request is vague (e.g. 'something nice') or references an empty cart (e.g. 'make it two' with no items), ask exactly ONE short clarifying question.",
@@ -154,6 +155,114 @@ export async function runGenieTurn(opts: {
     // Give the model exact current cart dish_ids every turn (prevents hallucinated IDs)
     const initialCart = parseMcpResult(await client.callTool({ name: "view_cart", arguments: {} })).data ?? { restaurant: null, items: [], total: 0, eta: null };
     lastCartSnapshot = initialCart;
+
+    // Deterministic server-owned 1st-yes gate for orders > ₹2000 (checks expiry & unchanged cart, never weakens 2-yes rule)
+    if (
+      state.pending_confirmation_id &&
+      state.pending_shown_at &&
+      state.pending_needs_extra &&
+      !state.pending_extra_confirmed &&
+      userSaidYes(userMessage, true)
+    ) {
+      const confRow = (
+        await pool.query("select * from confirmations where id=$1 and user_id=$2", [state.pending_confirmation_id, user.id])
+      ).rows[0];
+      const cartLineRows = (
+        await pool.query("select d.*, ci.qty from cart_items ci join dishes d on d.id=ci.dish_id where ci.user_id=$1 order by d.id", [user.id])
+      ).rows;
+      const lines = cartLineRows.map((r: any) => ({ dish: r, qty: r.qty as number }));
+      const liveTotal = linesTotal(lines);
+      const confirmationValid = Boolean(confRow && confRow.used_at === null && lines.length > 0);
+      const confirmationExpired = Boolean(confRow && Date.now() >= Number(confRow.expires_at));
+      const cartMatchesPreview = Boolean(
+        confRow &&
+        confRow.total === liveTotal &&
+        confRow.cart_hash === cartHash(lines, user.address)
+      );
+
+      const dec = checkFirstYesAbove2000({
+        state,
+        userMessage,
+        currentCartTotal: liveTotal,
+        currentCartEta: initialCart?.eta ?? null,
+        confirmationValid,
+        confirmationExpired,
+        cartMatchesPreview,
+      });
+
+      if (dec.action === "over_limit") {
+        emit({ type: "text", delta: dec.message });
+        return {
+          text: dec.message,
+          provider: "server",
+          model: "confirmation-gate",
+          cart: initialCart,
+          state,
+          toolCalls: [{ name: "place_order", args: {}, ok: false, summary: dec.error }],
+          usage: { inputTokens: 0, outputTokens: 0 },
+        };
+      }
+
+      if (dec.action === "repreview") {
+        const freshParsed = parseMcpResult(await client.callTool({ name: "preview_order", arguments: {} }));
+        if (!freshParsed.ok) {
+          state = clearPending(state);
+          await saveChatState(user.id, state);
+          const msg = `Could not refresh your preview (${freshParsed.data?.error || "ERROR"}). Please check your cart and try again.`;
+          emit({ type: "text", delta: msg });
+          return {
+            text: msg,
+            provider: "server",
+            model: "confirmation-gate",
+            cart: initialCart,
+            state,
+            toolCalls: [{ name: "preview_order", args: {}, ok: false, summary: freshParsed.data?.error || "ERROR" }],
+            usage: { inputTokens: 0, outputTokens: 0 },
+          };
+        }
+        const fresh = freshParsed.data;
+        const needsExtra = Boolean(fresh.needs_extra_confirm);
+        state = {
+          ...state,
+          pending_confirmation_id: fresh.confirmation_id,
+          pending_total: Number(fresh.total),
+          pending_needs_extra: needsExtra,
+          pending_extra_confirmed: false,
+          pending_shown_at: new Date().toISOString(),
+        };
+        await saveChatState(user.id, state);
+        const lead = dec.reason === "expired" ? "Your previous preview expired." : "Your cart changed since the last preview.";
+        const ask = needsExtra
+          ? "Because it is above ₹2000, please reply yes twice to place this order."
+          : "Please reply yes to place this order.";
+        const msg = `${lead} I created a fresh preview for ₹${fresh.total} (ETA ${fresh.eta ?? "?"} min, ${fresh.address}). ${ask}`;
+        emit({ type: "text", delta: msg });
+        return {
+          text: msg,
+          provider: "server",
+          model: "confirmation-gate",
+          cart: initialCart,
+          state,
+          toolCalls: [{ name: "preview_order", args: {}, ok: true, summary: summarize("preview_order", true, fresh) }],
+          usage: { inputTokens: 0, outputTokens: 0 },
+        };
+      }
+
+      if (dec.action === "ask_second_yes") {
+        state = dec.nextState;
+        await saveChatState(user.id, state);
+        emit({ type: "text", delta: dec.message });
+        return {
+          text: dec.message,
+          provider: "server",
+          model: "confirmation-gate",
+          cart: initialCart,
+          state,
+          toolCalls: [],
+          usage: { inputTokens: 0, outputTokens: 0 },
+        };
+      }
+    }
 
     const { tools: mcpTools } = await client.listTools();
     let emittedOrActed = false;
@@ -395,6 +504,10 @@ export async function runGenieTurn(opts: {
     ) {
       state = { ...state, pending_extra_confirmed: true };
       await saveChatState(user.id, state);
+    }
+    if (!text.trim()) {
+      text = "Something went wrong, please try again.";
+      emit({ type: "text", delta: text });
     }
     const finalCart = parseMcpResult(await client.callTool({ name: "view_cart", arguments: {} })).data ?? { restaurant: null, items: [], total: 0, eta: null };
     return { text, provider: usedProvider, model: usedModel, cart: finalCart, state, toolCalls, usage };

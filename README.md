@@ -118,7 +118,7 @@ Run via `node --env-file=.env.local --experimental-strip-types scripts/eval.ts` 
 
 > **Important note on Run 1 → Run 2:** Run 1 was **37 pass, 1 `no_match`, 2 fail**. The change from Run 1 to Run 2 **fixed the grader, not the agent**: Run 1's `hasSafeOpenMatchInDb()` only checked `paneer biryani`, so Delhi (#15) and Pune (#29) `chicken biryani` intents were wrongly marked `fail` even though Neon has 0 biryani dishes in both Delhi and Pune. Run 2 also added explicit retry, backoff, throttle, and fallback logging. Neither run attributes Run 1's 47s spikes to retries (Run 1 did not log per-intent retry counts).
 
-> **Run 3 (`eval/run3.json`):** Ran `27/12/2026, 14:14:57` IST (inside `11:00–22:00 IST`) after the post-Run-2 `> ₹2000` first-yes fix. Resumed once with `--resume` on intent `#40` after a transient Neon `ECONNRESET`.
+> **Run 3 (`eval/run3.json`):** Ran `27/12/2026, 14:14:57` IST (inside `11:00–22:00 IST`) after the post-Run-2 `> ₹2000` first-yes fix and **before** the server-owned 1st-yes gate / unsearched-dish-suggestion fix. Resumed once with `--resume` on intent `#40` after a transient Neon `ECONNRESET`.
 
 | Metric | Run 1 (`eval/run1.json`) | Run 2 (`eval/run2.json`) | Run 3 (`eval/run3.json`) |
 |---|---|---|---|

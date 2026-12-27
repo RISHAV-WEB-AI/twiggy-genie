@@ -101,7 +101,17 @@ export async function POST(req: Request) {
         });
       } catch (err) {
         console.error("Chat error:", err);
-        send({ type: "error", message: "Sorry, Genie could not complete that turn. Please try again." });
+        const fallbackMsg = "Something went wrong, please try again.";
+        try {
+          await pool.query(
+            "insert into chat_messages(user_id, role, content, tool_calls) values($1, 'assistant', $2, $3)",
+            [user.id, fallbackMsg, JSON.stringify([])]
+          );
+        } catch (dbErr) {
+          console.error("Failed to save error message:", dbErr);
+        }
+        send({ type: "text", delta: fallbackMsg });
+        send({ type: "error", message: fallbackMsg });
       } finally {
         controller.close();
       }

@@ -92,3 +92,60 @@ export function evaluatePlaceOrder(input: {
     confirmed_total: state.pending_needs_extra ? (state.pending_total ?? undefined) : undefined,
   };
 }
+
+export type FirstYesDecision =
+  | { action: "pass" }
+  | { action: "over_limit"; error: string; message: string }
+  | { action: "repreview"; reason: "expired" | "changed" }
+  | { action: "ask_second_yes"; message: string; nextState: ChatState };
+
+export function checkFirstYesAbove2000(input: {
+  state: ChatState;
+  userMessage: string;
+  currentCartTotal: number;
+  currentCartEta: number | null;
+  confirmationValid: boolean;
+  confirmationExpired: boolean;
+  cartMatchesPreview: boolean;
+}): FirstYesDecision {
+  const { state, userMessage, currentCartTotal, currentCartEta, confirmationValid, confirmationExpired, cartMatchesPreview } = input;
+  if (
+    !state.pending_confirmation_id ||
+    !state.pending_shown_at ||
+    !state.pending_needs_extra ||
+    state.pending_extra_confirmed ||
+    !userSaidYes(userMessage, true)
+  ) {
+    return { action: "pass" };
+  }
+
+  const priceErr = checkChatPriceLimit(state.max_total, currentCartTotal);
+  if (priceErr) {
+    return {
+      action: "over_limit",
+      error: priceErr,
+      message: `Whole-order cart total ₹${currentCartTotal} exceeds your chat limit of ₹${state.max_total}. You can restore the previous quantity or ask for dishes under ₹${state.max_total}.`,
+    };
+  }
+  const etaErr = checkChatEtaLimit(state.max_eta, currentCartEta);
+  if (etaErr) {
+    return {
+      action: "over_limit",
+      error: etaErr,
+      message: `Estimated delivery time ${currentCartEta} min exceeds your chat ETA limit of ${state.max_eta} min. Ask for faster alternatives.`,
+    };
+  }
+
+  if (confirmationExpired) {
+    return { action: "repreview", reason: "expired" };
+  }
+  if (!confirmationValid || !cartMatchesPreview) {
+    return { action: "repreview", reason: "changed" };
+  }
+
+  return {
+    action: "ask_second_yes",
+    message: `Your order total is ₹${state.pending_total} (above ₹2000). Please reply yes once more to place this order.`,
+    nextState: { ...state, pending_extra_confirmed: true },
+  };
+}

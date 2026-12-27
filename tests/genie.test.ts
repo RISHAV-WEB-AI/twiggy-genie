@@ -158,3 +158,56 @@ test("yes places nothing while cart is over price cap or ETA cap", () => {
   assert.equal(dEta.ok, false);
   if (!dEta.ok) assert.equal(dEta.error, "OVER_CHAT_ETA");
 });
+
+test("server 1st-yes gate checks expiry, unchanged cart, caps, and sets extra_confirmed", () => {
+  const pending = {
+    ...EMPTY_CHAT_STATE,
+    pending_confirmation_id: "cid-2208",
+    pending_total: 2208,
+    pending_needs_extra: true,
+    pending_extra_confirmed: false,
+    pending_shown_at: new Date().toISOString(),
+  };
+
+  const ask = checkFirstYesAbove2000({
+    state: pending, userMessage: "yes", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: false, cartMatchesPreview: true,
+  });
+  assert.equal(ask.action, "ask_second_yes");
+  if (ask.action === "ask_second_yes") {
+    assert.equal(ask.nextState.pending_extra_confirmed, true);
+    assert.ok(ask.message.includes("₹2208"));
+  }
+
+  const exp = checkFirstYesAbove2000({
+    state: pending, userMessage: "yes", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: true, cartMatchesPreview: true,
+  });
+  assert.equal(exp.action, "repreview");
+  if (exp.action === "repreview") assert.equal(exp.reason, "expired");
+
+  const chg = checkFirstYesAbove2000({
+    state: pending, userMessage: "yes", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: false, cartMatchesPreview: false,
+  });
+  assert.equal(chg.action, "repreview");
+  if (chg.action === "repreview") assert.equal(chg.reason, "changed");
+
+  const over = checkFirstYesAbove2000({
+    state: { ...pending, max_total: 500 }, userMessage: "yes", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: false, cartMatchesPreview: true,
+  });
+  assert.equal(over.action, "over_limit");
+
+  const second = checkFirstYesAbove2000({
+    state: { ...pending, pending_extra_confirmed: true }, userMessage: "yes", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: false, cartMatchesPreview: true,
+  });
+  assert.equal(second.action, "pass");
+
+  const hedged = checkFirstYesAbove2000({
+    state: pending, userMessage: "yes but make it 10", currentCartTotal: 2208, currentCartEta: 37,
+    confirmationValid: true, confirmationExpired: false, cartMatchesPreview: true,
+  });
+  assert.equal(hedged.action, "pass");
+});
